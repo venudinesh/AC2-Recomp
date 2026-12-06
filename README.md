@@ -5,7 +5,7 @@ local savegames. Two editions are supported from the same codebase:
 
 - **Lazy JIT Edition (Recommended — Direct APK, no PC build required):** Download the clean-room
   APK (~8 MB, **zero** copyrighted game code or assets, includes bundled MIT Mesa Turnip v26.0.0-R8
-  for Adreno 6xx/7xx GPUs) from [Releases](https://github.com/zwaetschge/assassins-creed-2-android/releases)
+  for Adreno 6xx/7xx GPUs) from [Releases](https://github.com/venudinesh/AC2-Recomp/releases)
   or build it with `./build.sh --lazy`. Import your legally owned **PC Steam Assassin's Creed II**
   folder or ZIP in the launcher; SteamStub 3.1 decrypts transparently in memory and an on-device
   Rust `iced-x86` + Cranelift ARM64 JIT compiles encountered x86 functions from
@@ -38,14 +38,53 @@ or endorsed by Ubisoft or Valve.
   </tr>
 </table>
 
+
+## The app
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/app-launcher.jpg" alt="Launcher with game data detected"><br><sub>Launcher &mdash; game data detected, one tap to play</sub></td>
+    <td width="50%"><img src="docs/images/app-settings.jpg" alt="Settings page with language, Vulkan driver, frame rate"><br><sub>Settings &mdash; language, Vulkan driver, frame rate, graphics profile</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/app-settings-drivers.jpg" alt="Scrolled settings with touch controls, fast run and driver pack rows"><br><sub>Touch controls, fast run on stick, install and clear driver packs</sub></td>
+    <td width="50%"><img src="docs/images/app-pad-editor.jpg" alt="Pad layout editor on a black background"><br><sub>Pad layout editor &mdash; drag to move, pick then size, hide, done saves</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/app-ingame.jpg" alt="Title screen with the on-screen pad"><br><sub>In game &mdash; pad in place, prompts drawn from the game HUD art</sub></td>
+    <td width="50%"></td>
+  </tr>
+</table>
+
+## What the app adds over a bare port
+
+- **Pad drawn with the game own art.** Button prompts are cut from AC2 HUD textures (the weapon
+  slot art and the PC button glyphs), shipped inside the APK, so nothing is invented and nothing is
+  read from the PC at runtime.
+- **Layout editor.** Settings -> Control layout opens the pad on a black floor: drag to move, pick
+  then size, hide, reset, done saves. Reachable without starting the game, and it edits whichever
+  set (game or menu) is active.
+- **Custom Vulkan driver packs.** Install a Turnip, Adreno or any other Vulkan ICD as the pack zip
+  it ships in: the archive is unpacked whole under *files/drivers/name/* and the ICD is picked out
+  of it, so a driver that wants its ICD json or vendor blobs beside it still finds them. The
+  settings row then lists every installed pack by name, next to Auto / Turnip / System.
+- **Fast run on the left stick.** Push the stick forward to sprint without touching PROFILE; two
+  thresholds (engage / release) stop it chattering at the edge. On/off in settings, game mode only.
+- **English, German, French, Italian, Spanish** launcher and settings, with a scrollable settings
+  page so nothing hides below the fold.
+
 ## Status
 
-v0.1.3 (Lazy JIT + Vortex-style Mod Manager, Nexus Mods Hub & native `.CT` AutoAssembler for mods like [Definitive AC2 Parkour Mod #132](https://www.nexusmods.com/assassinscreedii/mods/132) + bundled Mesa Turnip for Adreno 6xx/7xx) & v0.1.1 (AOT). See [`port/RECOMP_STATUS.md`](port/RECOMP_STATUS.md) for current host and
-device verification status.
+**v0.4.7** — pad art from the game own textures, layout editor, installable Vulkan driver
+packs, fast run on the left stick, scrollable settings in five languages, and the bundled MIT
+Mesa Turnip for Adreno 6xx/7xx. Previous: v0.1.3 (Mod Manager, Nexus Mods Hub, native .CT
+AutoAssembler for mods like [Definitive AC2 Parkour Mod #132](https://www.nexusmods.com/assassinscreedii/mods/132))
+and v0.1.1 (AOT). See [port/RECOMP_STATUS.md](port/RECOMP_STATUS.md) for host and device
+verification status.
 
 ## Quick Start (Lazy JIT APK — No PC Build Needed)
 
-1. Download and install `AssassinsCreed2-Android-*-lazy.apk` from [Releases](https://github.com/zwaetschge/assassins-creed-2-android/releases) on your ARM64 Android device (Android 10+, Vulkan 1.1+).
+1. Download and install `AssassinsCreed2-Android-*-lazy.apk` from [Releases](https://github.com/venudinesh/AC2-Recomp/releases) on your ARM64 Android device (Android 10+, Vulkan 1.1+).
 2. Open **AC II Recomp → Import Game Data** and pick your legally owned **PC Steam Assassin's Creed II** folder or ZIP (~5.8 GB).
 3. Tap **PLAY** (Boot #1 compiles encountered functions on-device into a persistent JIT cache; Boot #2+ starts directly from cache).
 

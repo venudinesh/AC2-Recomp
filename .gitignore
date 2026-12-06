@@ -19,3 +19,10 @@ android/app/build/
 android/.gradle/
 android/local.properties
 android/app/src/main/jniLibs/
+
+# Texture-derived pad art and the launcher crest: cut from your own game copy at build time,
+# never published. See tools/extract_prompt_icons.py and docs/images for the published shots.
+android/app/src/main/assets/pad/
+android/app/src/main/assets/launcher/
+android/app/src/main/res/drawable-*/pad_crest_foreground.png
+android/app/src/main/res/mipmap-*/ic_launcher.png

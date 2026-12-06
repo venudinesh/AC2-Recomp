@@ -76,7 +76,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private Ac2ModCatalog modCatalog;
     private Ac2ModManagerDialog modManager;
     private volatile GameImporter importer;
-    static final int REQ_TREE = 11, REQ_ZIP = 12, REQ_MOD_FILE = 13, REQ_MOD_FOLDER = 14;
+    static final int REQ_TREE = 11, REQ_ZIP = 12, REQ_MOD_FILE = 13, REQ_MOD_FOLDER = 14, REQ_DRIVER = 15;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static boolean started;      // the game runs once per process, whatever happens to the activity
     private boolean surfaceReady, startPending, overlayPinned, resumed;
@@ -98,8 +98,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private final int[] slotDevice = { NO_DEVICE, NO_DEVICE, NO_DEVICE, NO_DEVICE };
     private final int[][] pad = new int[PADS][8];      // buttons, hat, lt, rt, lx, ly, rx, ry
     private TouchPad touchPad;
+    private Ac2Cheats cheats;
+    private Ac2CheatPanel cheatPanel;
     private TextSink textSink;
     private TextView kbdButton;
+    private FrameLayout frame;
+    private TouchPad layoutEditor;   // the touch pad's editor when opened from the launcher settings
+    private Ac2Drivers drivers;      // Vulkan drivers installed from a pack zip
     private static MainActivity current;
 
     @Override protected void onCreate(Bundle b) {
@@ -107,7 +112,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
         S.apply(this, Launcher.get(prefs, "lang"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        FrameLayout frame = new FrameLayout(this);
+        frame = new FrameLayout(this);
         SurfaceView sv = new SurfaceView(this);
         gameView = sv;
         sv.getHolder().addCallback(this);
@@ -167,6 +172,19 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         });
         touchPad.setVisibility(View.GONE);
         frame.addView(touchPad, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // Cheats: the pad's florin chip opens this sheet, which sits above the pad so a toggle
+        // never lands on a control underneath it.
+        cheats = new Ac2Cheats(prefs, () -> ui.post(() -> {
+            if (cheatPanel != null && cheatPanel.getVisibility() == View.VISIBLE) cheatPanel.invalidate();
+        }));
+        cheatPanel = new Ac2CheatPanel(this, cheats, () -> cheatPanel.setVisibility(View.GONE));
+        cheatPanel.setVisibility(View.GONE);
+        frame.addView(cheatPanel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        touchPad.setCheatChipAction(() -> {
+            cheatPanel.setVisibility(View.VISIBLE);
+            cheatPanel.bringToFront();
+            cheatPanel.invalidate();
+        });
         // Soft keyboard for the game's text fields (profile name): a small button top-right.
         textSink = new TextSink(this, (vk, down) -> nativeKey(vk, down));
         frame.addView(textSink, new FrameLayout.LayoutParams(1, 1));
@@ -222,6 +240,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             onThermal(pm.getCurrentThermalStatus());
         }
         modCatalog = new Ac2ModCatalog(userDir());
+        drivers = new Ac2Drivers(getFilesDir());
         launcher = new Launcher(this, prefs, new Launcher.Actions() {
             @Override public void play() { startGame(); }
             @Override public void openMods() { openModManager(null); }
@@ -252,6 +271,33 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("AC2Recomp log", tail));
                 launcher.setStatusNotice(S.t(R.string.log_copied));
             }
+            @Override public String dataPath() { return gameDir().getAbsolutePath(); }
+            @Override public void recheck() { refreshLauncher(); }
+            @Override public void editPadLayout() { openPadEditor(); }
+            @Override public void installDriver() { pickDriver(); }
+            @Override public void removeDrivers() {
+                int n = 0;
+                for (Ac2Drivers.Entry e : drivers.list()) if (drivers.remove(e.id)) n++;
+                prefs.edit().putString(Ac2Drivers.PREF, "").apply();
+                String mode = Launcher.get(prefs, "driver");
+                if (mode.startsWith("c:") || mode.equals("custom")) {
+                    prefs.edit().putString("driver", "auto").apply();
+                }
+                launcher.setStatusNotice(S.f(R.string.driver_removed, n));
+                launcher.refreshPage();
+            }
+            @Override public String[] installedDriverIds() {
+                java.util.List<Ac2Drivers.Entry> list = drivers.list();
+                String[] out = new String[list.size()];
+                for (int i = 0; i < out.length; i++) out[i] = list.get(i).id;
+                return out;
+            }
+            @Override public String[] installedDriverNames() {
+                java.util.List<Ac2Drivers.Entry> list = drivers.list();
+                String[] out = new String[list.size()];
+                for (int i = 0; i < out.length; i++) out[i] = list.get(i).name;
+                return out;
+            }
             @Override public void quit() { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()); }
         });
         frame.addView(launcher.root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -259,6 +305,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         setContentView(frame);
         immersive();
         refreshLauncher();
+
+        // Development / testing: "--ez pad_edit true" opens the layout editor straight away.
+        if (getIntent().getBooleanExtra("pad_edit", false)) openPadEditor();
 
         // Development: "--ez unlock true" shows the game over an insecure lock screen and
         // dismisses it, so scripted tests can start on a sleeping device.
@@ -505,6 +554,22 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         else modManager.show();
     }
 
+    /**
+     * Driver packs are zips (a Turnip or Adreno build plus its sidecars), so the picker takes any
+     * file and Ac2Drivers decides: whole archive unpacked, ICD picked out of it. A bare .so works
+     * too, for builds that ship without a pack.
+     */
+    void pickDriver() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "application/zip", "application/x-zip-compressed", "application/octet-stream" });
+        try { startActivityForResult(i, REQ_DRIVER); } catch (Exception e) {
+            launcher.setStatusNotice(S.f(R.string.no_picker, e.getMessage()));
+        }
+    }
+
     void pickModFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -532,6 +597,22 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_DRIVER) {
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                String id = drivers.importUri(this, data.getData());
+                if (id != null) {
+                    prefs.edit().putString(Ac2Drivers.PREF, id)
+                            .putString("driver", "c:" + id).apply();
+                    Ac2Drivers.Entry e = drivers.find(id);
+                    launcher.setStatusNotice(S.f(R.string.driver_installed,
+                            e != null ? e.name : id));
+                } else {
+                    launcher.setStatusNotice(S.t(R.string.driver_bad_pack));
+                }
+                launcher.refreshPage();
+            }
+            return;
+        }
         if (req == REQ_MOD_FILE || req == REQ_MOD_FOLDER) {
             if (res == RESULT_OK && data != null && data.getData() != null && modManager != null) {
                 if (req == REQ_MOD_FILE) modManager.handlePickedFileUri(data.getData());
@@ -609,10 +690,29 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         requestRefreshRate(surfaceHolderSurface());
         if (thermalCapFps > 0) nativeSetMaxFps(thermalCapFps);
         if (!envs.contains(";AC_LANGUAGE=")) nativeSetEnv("AC_LANGUAGE", Launcher.get(prefs, "lang"));
-        if (!envs.contains(";AC_VK_DRIVER=")) nativeSetEnv("AC_VK_DRIVER", Launcher.get(prefs, "driver"));
+        if (!envs.contains(";AC_VK_DRIVER=")) {
+            // vk_driver.cpp takes a custom driver as a directory plus the library to open inside
+            // it, so an installed pack only has to be named here. Nothing installed any more
+            // means auto, not a launch that cannot find its ICD.
+            String mode = Launcher.get(prefs, "driver");
+            Ac2Drivers.Entry custom = mode.startsWith("c:")
+                    ? drivers.find(mode.substring(2)) : null;
+            if (custom != null) {
+                nativeSetEnv("AC_VK_DRIVER", "custom");
+                nativeSetEnv("AC_VK_DRIVER_DIR", custom.dir.getAbsolutePath() + "/");
+                nativeSetEnv("AC_VK_DRIVER_LIB", custom.lib);
+            } else {
+                // a pack that was deleted, or an old "custom" with nothing behind it, boots on auto
+                boolean known = mode.equals("auto") || mode.equals("turnip") || mode.equals("system");
+                nativeSetEnv("AC_VK_DRIVER", known ? mode : "auto");
+            }
+        }
         File user = userDir();
         File temp = new File(getCacheDir(), "temp");
         user.mkdirs(); temp.mkdirs();
+        // The game writes Assassin2.ini only when it shuts down itself; on a phone the process is
+        // killed instead, so a profile chosen here is stamped in before the image reads the file.
+        Ac2Settings.apply(Launcher.get(prefs, "gfx"), user);
         status.setText("Starting AssassinsCreedIIGame.exe ...");
         // Report the controllers as connected from the start (handhelds have one built in):
         // the engine only looks for newly connected XInput pads now and then, so a
@@ -620,6 +720,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         assignPads();
         nativeStart(new File(gameDir(), "AssassinsCreedIIGame.exe").getAbsolutePath(), gameDir().getAbsolutePath(),
                 user.getAbsolutePath(), temp.getAbsolutePath());
+        if (cheats != null) { cheats.attach(); cheats.start(); }
     }
 
     void poll() {
@@ -705,10 +806,43 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         int[] st = pad[slot];
         nativePad(slot, slotDevice[slot] != NO_DEVICE, st[0] | st[1], st[2], st[3], st[4], st[5], st[6], st[7]);
     }
+
+    /**
+     * Drive the on-screen pad's XInput slot from code instead of from a finger.
+     *
+     * <p>A scripted walk needs the axis held across frames. An injected swipe only produces one
+     * pointer position per event and lifts on the last one, so the game sees a handful of
+     * half-hearted taps rather than a stick pushed forward for seconds. This writes the axis
+     * straight into the slot the touch pad owns — the same slot a thumb would drive — and pushes
+     * it, so the engine reads a continuous stick. Values are in the XInput range.
+     */
+    static void stick(int lx, int ly, int rx, int ry, int buttons) {
+        MainActivity a = current;
+        if (a == null) return;
+        int slot = a.slotFor(TOUCH_DEVICE, true);
+        if (slot < 0) return;
+        a.pad[slot][0] = buttons;
+        a.pad[slot][4] = lx;
+        a.pad[slot][5] = ly;
+        a.pad[slot][6] = rx;
+        a.pad[slot][7] = ry;
+        a.sendPad(slot);
+    }
     static boolean isGamepad(InputDevice d) {
         if (d == null || d.isVirtual()) return false;
         int src = d.getSources();
-        return (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+        if ((src & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
+                && (src & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return false;
+        // MIUI/HyperOS register a phantom kernel uinput node ("uinput-xiaomi", game turbo
+        // touch remapper) that advertises SOURCE_GAMEPAD but never produces a button or an
+        // axis. Counting it as a real pad stole XInput slot 0 from the touch pad, so every
+        // touch press went to a slot the engine never reads, and "auto" hid the pad.
+        String name = d.getName();
+        if (name != null) {
+            String n = name.toLowerCase(java.util.Locale.US);
+            if (n.startsWith("uinput") || n.contains("gpio-keys")) return false;
+        }
+        return true;
     }
     /** The XInput slot of an input device (creating one if asked and a slot is free), or -1. */
     int slotFor(int device, boolean create) {
@@ -746,8 +880,33 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         updateTouchPad();
         for (int i = 0; i < PADS; i++) if (slotDevice[i] != NO_DEVICE) sendPad(i);
     }
+    /**
+     * Settings > control layout: the touch pad's own editor, full-screen over the launcher, so a
+     * layout can be resized and moved without starting the game. It writes the same
+     * SharedPreferences the in-game pad reads.
+     */
+    void openPadEditor() {
+        if (layoutEditor != null || started) return;
+        layoutEditor = new TouchPad(this, (buttons, lt, rt, lx, ly, rx, ry) -> { });
+        layoutEditor.setOnEditFinished(() -> ui.post(this::closePadEditor));
+        frame.addView(layoutEditor, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        layoutEditor.setFocusableInTouchMode(true);
+        layoutEditor.requestFocus();
+        layoutEditor.setEditMode(true);
+    }
+
+    void closePadEditor() {
+        if (layoutEditor == null) return;
+        frame.removeView(layoutEditor);
+        layoutEditor = null;
+    }
+
     /** Shows the touch pad per the setting ("auto": only without a controller). */
     void updateTouchPad() {
+        // The layout editor owns the pad while it is open: a controller plugged in mid-edit
+        // must not take the grid away under the player's finger.
+        if (touchPad.isEditMode()) { touchPad.setVisibility(View.VISIBLE); return; }
         String mode = Launcher.get(prefs, "touch");
         boolean show = started && (mode.equals("on") || (mode.equals("auto") && !anyGamepad()));
         if (show && touchPad.getVisibility() != View.VISIBLE) {
@@ -757,6 +916,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         } else if (!show && touchPad.getVisibility() == View.VISIBLE) {
             touchPad.reset();
             touchPad.setVisibility(View.GONE);
+            if (cheatPanel != null) cheatPanel.setVisibility(View.GONE);
             releaseSlot(TOUCH_DEVICE);
         }
     }
@@ -788,12 +948,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 return true;
             }
             if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                if (down0 && e.getRepeatCount() == 0 && layoutEditor != null) { closePadEditor(); return true; }
                 if (down0 && e.getRepeatCount() == 0 && !launcher.back() && code == KeyEvent.KEYCODE_BACK) moveTaskToBack(true);
                 return true;
             }
             return super.dispatchKeyEvent(e);
         }
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (cheatPanel != null && cheatPanel.getVisibility() == View.VISIBLE
+                && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE)) {
+            if (down && e.getRepeatCount() == 0) cheatPanel.setVisibility(View.GONE);
+            return true;
+        }
         InputDevice dev = e.getDevice();
         int devSrc = (dev != null ? dev.getSources() : 0) | e.getSource();
         boolean fromPad = KeyEvent.isGamepadButton(code)

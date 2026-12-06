@@ -1,5 +1,96 @@
 # Changelog
 
+## 0.4.7 - 2026-12-06
+- **Installable Vulkan driver packs (`Ac2Drivers.java`, `Launcher.java`, `MainActivity.java`)**:
+  Settings -> *Install Vulkan driver (zip)* takes the pack as the archive it ships in - Turnip,
+  Adreno or any other Vulkan ICD - and unpacks it whole under `files/drivers/<name>/`, keeping the
+  pack tree (ICD json, vendor blobs, licence) so a driver that wants a file beside itself finds it;
+  the library to open is picked out of the tree. Every installed pack becomes its own value on the
+  Vulkan driver row (`Auto / Turnip / System / <pack name>`), so three packs are three choices;
+  *Remove installed drivers* wipes the store and drops back to Auto. `startGame()` publishes
+  `AC_VK_DRIVER_DIR` + `AC_VK_DRIVER_LIB`; a pack deleted while selected launches Auto instead of a
+  dead ICD path. Verified on POCO F6 with three packs: run log `Vulkan driver: Mesa Turnip
+  (`Turnip Adreno (TM) 735`)` on each, clean title screen, no FATAL.
+- **Pad layout editor from the launcher (`TouchPad.setOnEditFinished`, `MainActivity.openPadEditor`)**:
+  Settings -> *Control layout* opens the pad on an opaque black floor without starting the game -
+  drag to move, pick then size, hide, reset, done saves - and it edits the active set (game or menu).
+- **Pad prompts cut from the game own HUD textures**: the weapon slots use AC2 `weapon_*` map art and
+  the remaining prompts the `PC_icon_*` button glyphs, extracted from the game textures, shipped in
+  the APK and drawn as bitmaps. Hand-drawn glyphs are gone; a missing asset leaves the plate blank.
+- **Fast run on the left stick**: pushing the stick forward holds RT, with separate engage (0.78) and
+  release (0.62) thresholds so it cannot chatter at the edge; settings toggle, game mode only, and a
+  held press is never removed.
+- **Settings page scrolls**: clip + translate with drag, hairline thumb, scroll reset on entry, so the
+  note at the bottom is reachable; row taps are offset by the scroll.
+- **Back button in Settings**: the settings scroll window rejected every tap above the list before
+  the header hit rects were consulted, so *Back* was live-looking and dead; it is now tested in screen
+  coordinates first.
+- **Graphics profile on the start screen (`Ac2Settings.java`, `Launcher.java`, `MainActivity.java`)**:
+  a graphics change made in the game's own Options tab never reached `Assassin2.ini`. Measured on the
+  device: with the game running, the shadow slider moved 3/3 → 2/3 on screen, and the file's mtime
+  stayed at the launch write (`15:23:06`) with `ShadowQuality=2` untouched — through confirming the
+  value, through leaving the tab, through returning to the game. The game writes that ini only when
+  it shuts down itself; on a phone the process is killed (Back, swipe away, low-memory killer), so
+  the shutdown write never runs and the next launch reloads the old values.
+  - `Ac2Settings.apply(profile, userDir)` rewrites only the keys of the chosen profile inside
+    `[Graphics]` of the profile's `Assassin2.ini` — every other line, section and its order stay
+    untouched, so keyboard bindings and the detected adapter block survive.
+  - Profiles: `keep` (no write), `low`, `medium`, `high`. Values are the file's own 0-based
+    encoding — the Options tab shows them as `N/4` and `N/3`, so `3` in the file is `4/4` on screen.
+  - The write happens in `startGame()` before `nativeStart`, so the image reads the profile it was
+    given. Verified: app wrote the `low` profile at `16:05:15.061`, the game rewrote the same file a
+    second later at `16:05:16.642` and the values came back unchanged — the engine reloads them
+    rather than replacing them with its own defaults.
+  - The file was also unreachable from outside: `adb shell` and `run-as` cannot write it on this
+    build (FUSE returns `Permission denied` for `runas_app` under `/storage/emulated/0`, and the
+    `Ubisoft/` folder is `drwxr-s---`, so a temp-file write like `sed -i` fails too). The app owns
+    the path, which is why the writer lives in the app rather than in a shell step.
+
+## 0.4.5 - 2026-12-06
+- **Auto-nav row (`Ac2Cheats.java`, `MainActivity.java`)**: the prologue has no health object and no
+  wallet, so the scan cannot be validated there and every corridor had to be walked by hand with
+  injected swipes. A scripted walk needs a *held* axis, and an injected swipe only yields one
+  pointer position per event, so the pad now exposes a code path that writes the touch-pad XInput
+  slot and pushes it — the same slot a thumb drives.
+  - `MainActivity.stick(lx, ly, rx, ry, buttons)` writes straight into the touch-pad slot.
+  - `Ac2Cheats` gained `KIND_NAV` and a `pos()` reader: three floats at RVA `0x1E111C0` are the
+    live world position of the tracked transform. Measured on the device — one stick-length of
+    walking moved them from `-102.37 9.09 1.61` to `-98.42 8.96 1.61`. The dword one word earlier
+    (`0x1E111B4`) is a scene-node pointer, and that node sits at the origin with an identity
+    matrix, so it is not the position and reading it was the wrong guess.
+  - `navTick()` walks forward, samples the position every 1.2 s, and swings the camera for 0.8 s
+    whenever the probe moves under 0.5 world units — a wall, a pillar, a corner. The sweep keeps
+    one direction for four stalls so a corner is followed round, then reverses so a dead end is
+    escaped instead of leaned on.
+  - The row never persists its on-state; a walk that armed itself at launch would take the pad out
+    of the player's hands before the launcher was gone.
+- Trace cadence tightened to 2 s so a stale bind and a stalled walk both name themselves quickly.
+
+## 0.4.4 - 2026-12-06
+- **Cheat engine rebuilt around a value-diff scan (`Ac2Cheats.java`)**: the published AC2 cheat
+  tables do not address this build. Their god-mode aob is absent from the image, and both of their
+  static slots hold unrelated objects, because health and money are script-owned classes whose
+  instances only exist in containers created after load.
+  - Removed the static pointer chain, `resolve()`'s walk, `probe()`, `hunt()`, `manager()`,
+    `wallet()` and `rowsScan()`.
+  - A cheat now carries an absolute guest address plus the offset of its value inside the object.
+  - `healthShapes()` sweeps every committed guest window for the shape the damage routine at
+    `0xC24190` actually uses: `[+0x58]` hp, `[+0x5C]` max, `[+0x60]` floor, `[+0x74]` flag byte.
+  - `moneyRows()` sweeps for the wallet row shape read at `0x8FDA40`: `[+0x08]` currency id,
+    `[+0x10]` amount.
+  - `scanHealth()` / `scanMoney()` narrow that candidate set across holds (health must drop, the
+    pool must still read as healthy; florins must change), and bind the single survivor.
+  - `bindAbs()` persists the address in `cheat_abs_<id>` / `cheat_field_<id>`, so the scan is paid
+    once rather than once per launch.
+  - `objectOk()` re-checks the bound address every tick; a level load frees the object, the bind
+    drops itself and the row goes back to `NO SIGNAL` instead of writing into recycled memory.
+- **Panel sub-line** now reports the scan state: `N CANDIDATES / TAKE DAMAGE / HOLD`,
+  `N LEFT / DO IT AGAIN / HOLD`, `LOST IT / HOLD TO RESCAN`, `NO HEALTH OBJECT YET`.
+- **Fixes**: a bind no longer re-runs `fieldOf()` after `abs` was already computed; the health
+  filter no longer compares `[+0x5C]` against itself; heavy work stays on the `ac2-cheat-dump`
+  thread so the pad keeps drawing.
+- `docs/CHEATS.md` rewritten with the verified shape tables and the device loop.
+
 ## 0.1.5-lazy — 2026-12-04
 - **Redesigned AC2 On-Screen Touch Gamepad Layout (`TouchPad.java`)**:
   - Replaced the generic Xbox circle overlay with an AC2-native puppeteering touch layout:

@@ -34,6 +34,15 @@ ALLOWED_IMAGE_PATTERNS = (
     re.compile(r"^docs/images/[a-z0-9-]+\.jpg$"),
 )
 
+# Texture-derived pad art and the launcher crest stay out of git (.gitignore); they are cut from
+# the owner's game copy, so the audit skips them rather than reading them as published bytes.
+SKIP_GLOBS = (
+    re.compile(r"^android/app/src/main/assets/pad/.*\.png$"),
+    re.compile(r"^android/app/src/main/assets/launcher/.*\.jpg$"),
+    re.compile(r"^android/app/src/main/res/drawable-[a-z]+/pad_crest_foreground\.png$"),
+    re.compile(r"^android/app/src/main/res/mipmap-[a-z]+/ic_launcher\.png$"),
+)
+
 
 def main() -> int:
     errors = []
@@ -49,6 +58,8 @@ def main() -> int:
         file_count += 1
         s = rel.as_posix()
         if any(pat.match(s) for pat in ALLOWED_IMAGE_PATTERNS):
+            continue
+        if any(pat.match(s) for pat in SKIP_GLOBS):
             continue
         if p.suffix.lower() in FORBIDDEN_EXTS:
             errors.append(f"FORBIDDEN_EXT: {rel}")
