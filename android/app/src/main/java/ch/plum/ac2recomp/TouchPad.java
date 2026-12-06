@@ -1477,15 +1477,35 @@ public class TouchPad extends View {
         for (int i = 0; i < 5; i++) into[i] = (float) a.optDouble(i, into[i]);
     }
 
-    private void resetLayout() {
+    /** Factory placements in memory, without touching the store. */
+    private void factoryPlacements() {
         for (Btn b : btns) {
             System.arraycopy(b.fg, 0, b.gSet, 0, 5);
             System.arraycopy(b.fm, 0, b.mSet, 0, 5);
             b.visible = true;
         }
         stAx = ST_CX; stAy = ST_CY; stAr = ST_R; stAk = ST_KNOB;
+    }
+
+    private void resetLayout() {
+        factoryPlacements();
         loadPlacements();
         store.edit().remove(LAYOUT_KEY).apply();
+        applyGeometry();
+        invalidate();
+    }
+
+    /**
+     * Leave the editor without saving: the factory geometry, then whatever the store holds on
+     * top of it. Back used to be swallowed here — the game got the ESC and the editor stayed
+     * open, with edits that were never written still driving the pad.
+     */
+    void cancelEdit() {
+        if (!editMode) return;
+        factoryPlacements();
+        loadLayout();
+        loadPlacements();
+        setEditMode(false);
         applyGeometry();
         invalidate();
     }

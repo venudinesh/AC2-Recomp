@@ -949,6 +949,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             return super.dispatchKeyEvent(e);
         }
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        // While the pad's editor is open it owns Back. Without this the key fell through to the
+        // game as ESC and the editor stayed up — the only way out was DONE, which saves. Back
+        // here means cancel: unsaved drags are dropped and the stored layout comes back.
+        if (touchPad != null && touchPad.isEditMode()
+                && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
+                    || code == KeyEvent.KEYCODE_BUTTON_B)) {
+            if (down && e.getRepeatCount() == 0) touchPad.cancelEdit();
+            return true;
+        }
         InputDevice dev = e.getDevice();
         int devSrc = (dev != null ? dev.getSources() : 0) | e.getSource();
         boolean fromPad = KeyEvent.isGamepadButton(code)
