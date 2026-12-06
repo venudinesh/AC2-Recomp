@@ -38,6 +38,14 @@ final class Ac2Memory {
     private int imageBase = IMAGE_BASE_FALLBACK;
     private final byte[] scratch = new byte[4];
 
+    /**
+     * One accessor at a time. {@link RandomAccessFile} holds the file position, so a seek in the
+     * scan thread followed by a read in the freeze thread reads the wrong offset. The scan then
+     * filters garbage and binds an address that is not the object it was looking for, which turns
+     * a cheat into a write into whatever happens to live there.
+     */
+    private final Object io = new Object();
+
     /** True once the arena has been located and verified. Safe to poll. */
     boolean ready() { return mem != null && arena > 0; }
 
@@ -231,7 +239,7 @@ final class Ac2Memory {
     /** 32-bit read at a guest VA, or {@link #FAIL}. */
     long peekI32(int va) {
         if (!ready()) return FAIL;
-        synchronized (scratch) {
+        synchronized (io) {
             if (!readAt(arena + (va & 0xFFFFFFFFL), scratch, 0, 4)) return FAIL;
             return u32(scratch, 0);
         }
@@ -243,7 +251,7 @@ final class Ac2Memory {
     /** Write a 32-bit value. False when the page is not mapped. */
     boolean pokeI32(int va, int value) {
         if (!ready()) return false;
-        synchronized (scratch) {
+        synchronized (io) {
             scratch[0] = (byte) value;
             scratch[1] = (byte) (value >>> 8);
             scratch[2] = (byte) (value >>> 16);
@@ -300,22 +308,26 @@ final class Ac2Memory {
     }
 
     private boolean readAt(long host, byte[] dst, int off, int len) {
-        try {
-            mem.seek(host);
-            mem.readFully(dst, off, len);
-            return true;
-        } catch (Throwable t) {
-            return false;
+        synchronized (io) {
+            try {
+                mem.seek(host);
+                mem.readFully(dst, off, len);
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
         }
     }
 
     private boolean writeAt(long host, byte[] src, int off, int len) {
-        try {
-            mem.seek(host);
-            mem.write(src, off, len);
-            return true;
-        } catch (Throwable t) {
-            return false;
+        synchronized (io) {
+            try {
+                mem.seek(host);
+                mem.write(src, off, len);
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
         }
     }
 

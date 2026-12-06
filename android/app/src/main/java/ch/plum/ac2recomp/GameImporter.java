@@ -182,7 +182,12 @@ final class GameImporter {
                         String rel = strip(e.getName().replace('\\', '/'));
                         if (rel == null || !wanted(rel)) continue;
                         File out = new File(dest, rel);
-                        if (out.isFile() && e.getSize() >= 0 && out.length() == e.getSize()) { n++; continue; }
+                        if (out.isFile() && e.getSize() >= 0 && out.length() == e.getSize()) {
+                            n++;
+                            done += e.getSize();        // resume: the skipped bytes still count
+                            tick(rel);
+                            continue;
+                        }
                         copyZip(zin, out, rel, counted);
                         n++;
                         if (rel.equalsIgnoreCase("AssassinsCreedIIGame.exe")) {

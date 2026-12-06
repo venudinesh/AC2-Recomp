@@ -79,7 +79,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     static final int REQ_TREE = 11, REQ_ZIP = 12, REQ_MOD_FILE = 13, REQ_MOD_FOLDER = 14, REQ_DRIVER = 15;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static boolean started;      // the game runs once per process, whatever happens to the activity
-    private boolean surfaceReady, startPending, overlayPinned, resumed;
+    private boolean surfaceReady, startPending, overlayPinned, resumed, deploying;
 
     // Touch = mouse cursor (see onCreate): delayed press, minimum hold
     private float touchX, touchY;
@@ -682,9 +682,24 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     void startGame() {
-        if (started || !gameReady() || importer != null) return;
+        if (started || deploying || !gameReady() || importer != null) return;
         if (!surfaceReady) { startPending = true; return; }
-        if (modCatalog != null) modCatalog.ensureDeployedQuiet();
+        // Copying the mod overlay is up to a gigabyte of file writes. It used to run on the
+        // button press, which froze the launcher and could ANR; the game needs it done before
+        // the image reads the overlay, so the start waits for the worker instead.
+        if (modCatalog != null && modCatalog.needsDeploy()) {
+            deploying = true;
+            launcher.root.setVisibility(View.GONE);
+            overlay.setVisibility(View.VISIBLE);
+            status.setText(S.t(R.string.preparing_mods));
+            new Thread(() -> {
+                // ensureDeployedQuiet swallows its own failures; the finally is so that a throw
+                // it cannot catch cannot leave PLAY wedged behind "Preparing mods"
+                try { modCatalog.ensureDeployedQuiet(); }
+                finally { ui.post(() -> { deploying = false; startGame(); }); }
+            }, "ac2-mod-deploy").start();
+            return;
+        }
         started = true;
         launcher.root.setVisibility(View.GONE);
         kbdButton.setVisibility(View.VISIBLE);
@@ -909,13 +924,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         if (layoutEditor == null) return;
         frame.removeView(layoutEditor);
         layoutEditor = null;
+        touchPad.reloadLayout();     // the in-game pad was built before this edit
     }
 
     /** Shows the touch pad per the setting ("auto": only without a controller). */
     void updateTouchPad() {
         // The layout editor owns the pad while it is open: a controller plugged in mid-edit
         // must not take the grid away under the player's finger.
-        if (touchPad.isEditMode()) { touchPad.setVisibility(View.VISIBLE); return; }
+        // the launcher's editor is a different instance, and it owns the screen just the same
+        if (touchPad.isEditMode() || layoutEditor != null) { touchPad.setVisibility(View.VISIBLE); return; }
         String mode = Launcher.get(prefs, "touch");
         boolean show = started && (mode.equals("on") || (mode.equals("auto") && !anyGamepad()));
         if (show && touchPad.getVisibility() != View.VISIBLE) {
@@ -938,7 +955,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         int dev = a.slotDevice[slot];
         int amp = Math.min(255, Math.max(low, high) * 255 / 65535);
         android.os.Vibrator v = null;
-        if (dev != NO_DEVICE && dev != TOUCH_DEVICE) { InputDevice d = InputDevice.getDevice(dev); if (d != null && d.getVibrator().hasVibrator()) v = d.getVibrator(); }
+        // InputDevice.getVibrator() only exists from API 31. Without the guard the first rumble
+        // from a physical pad is a NoSuchMethodError (an Error, so catch (Exception) misses it)
+        // and the process dies on Android 10 and 11.
+        if (dev != NO_DEVICE && dev != TOUCH_DEVICE && android.os.Build.VERSION.SDK_INT >= 31) {
+            InputDevice d = InputDevice.getDevice(dev);
+            if (d != null && d.getVibrator().hasVibrator()) v = d.getVibrator();
+        }
         if (v == null && (slot == 0 || dev == TOUCH_DEVICE)) v = (android.os.Vibrator) a.getSystemService(VIBRATOR_SERVICE);
         if (v == null || !v.hasVibrator()) return;
         if (amp <= 0) { v.cancel(); return; }

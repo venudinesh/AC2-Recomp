@@ -300,6 +300,17 @@ public class TouchPad extends View {
 
     void refreshLabels() { invalidate(); }
 
+    /**
+     * Re-read the stored layout. The settings page edits a TouchPad of its own, so the one the
+     * game uses was built before the edit and would keep the old geometry until the app restarted.
+     */
+    void reloadLayout() {
+        loadLayout();
+        loadPlacements();
+        applyGeometry();
+        invalidate();
+    }
+
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         s = h / DH;
         applyGeometry();

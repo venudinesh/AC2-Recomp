@@ -582,6 +582,11 @@ final class Ac2ModCatalog {
         save();
     }
 
+    /** Would a launch need to copy the overlay? Cheap; two hash comparisons. */
+    boolean needsDeploy() {
+        return !computeDesiredFingerprint().equals(deployedFingerprint);
+    }
+
     /** Ensure deployed state matches active mods right before launching the game. */
     void ensureDeployedQuiet() {
         if (!computeDesiredFingerprint().equals(deployedFingerprint)) {
@@ -787,7 +792,9 @@ final class Ac2ModCatalog {
                 String childId = c.getString(0);
                 String name = c.getString(1);
                 String mime = c.getString(2);
-                if (name == null || name.isEmpty() || name.startsWith(".")) continue;
+                // the name is whatever the provider says; extractZip already refuses ../, so does this
+                if (name == null || name.isEmpty() || name.startsWith(".") || name.contains("..")
+                        || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) continue;
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     File sub = new File(destDir, name);
                     sub.mkdirs();

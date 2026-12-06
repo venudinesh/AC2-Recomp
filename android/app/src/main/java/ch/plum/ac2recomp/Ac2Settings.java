@@ -48,16 +48,17 @@ final class Ac2Settings {
         if (ini == null) { Log.i(TAG, "no " + INI_NAME + " under " + userDir); return; }
         try {
             final String text = new String(Files.readAllBytes(ini.toPath()), StandardCharsets.UTF_8);
-            // Keep the file's own line endings and its final newline: readAllLines + "\n" rewrote
-            // a CRLF file as LF and dropped the last break, which is not what "byte-identical"
-            // promised. -1 keeps the empty tail that a trailing newline produces.
-            final String eol = text.contains("\r\n") ? "\r\n" : "\n";
-            final List<String> lines = new ArrayList<>(java.util.Arrays.asList(text.split("\r?\n", -1)));
+            // Split on LF only, so each element keeps its own trailing CR. A file with mixed
+            // endings then round-trips unchanged: choosing one EOL from "contains CRLF" and
+            // applying it to every line rewrote the half that was the other style.
+            final List<String> lines = new ArrayList<>(java.util.Arrays.asList(text.split("\n", -1)));
             boolean changed = false;
             int sec = 0;   // 0 = outside [Graphics], 1 = inside, 2 = past it
             for (int i = 0; i < lines.size(); i++) {
                 final String line = lines.get(i);
-                final String trim = line.trim();
+                final boolean cr = line.endsWith("\r");
+                final String bare = cr ? line.substring(0, line.length() - 1) : line;
+                final String trim = bare.trim();
                 if (trim.startsWith("[")) {
                     sec = trim.equalsIgnoreCase("[Graphics]") ? 1 : (sec == 1 ? 2 : 0);
                     continue;
@@ -69,13 +70,13 @@ final class Ac2Settings {
                 for (int k = 0; k < KEYS.length; k++) {
                     if (!KEYS[k].equalsIgnoreCase(key)) continue;
                     final String want = KEYS[k] + "=" + v[k];
-                    if (!line.equals(want)) { lines.set(i, want); changed = true; }
+                    if (!bare.equals(want)) { lines.set(i, cr ? want + "\r" : want); changed = true; }
                 }
             }
             if (!changed) { Log.i(TAG, "graphics already " + profile); return; }
             final StringBuilder sb = new StringBuilder(text.length() + 64);
             for (int i = 0; i < lines.size(); i++) {
-                if (i > 0) sb.append(eol);
+                if (i > 0) sb.append('\n');    // the CR, where there was one, is still in the line
                 sb.append(lines.get(i));
             }
             try (FileOutputStream out = new FileOutputStream(ini, false)) {

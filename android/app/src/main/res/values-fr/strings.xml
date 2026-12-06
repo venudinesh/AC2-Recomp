@@ -31,6 +31,9 @@
     <string name="set_lang">"Langue"</string>
     <string name="set_driver">"Pilote Vulkan"</string>
     <string name="set_driver_vals">Auto (Turnip)|Turnip|Système</string>
+    <string name="preparing_mods">Préparation des mods…</string>
+    <string name="driver_remove_confirm">Supprimer les %d paquets de pilotes installés ? Le pilote Vulkan du système sera utilisé.</string>
+    <string name="driver_remove_yes">SUPPRIMER</string>
     <string name="set_gfx">Profil graphique</string>
     <string name="set_gfx_vals">garder le fichier|bas|moyen|haut</string>
     <string name="driver_importing">Installation du pilote\u2026</string>

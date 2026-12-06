@@ -75,7 +75,8 @@ final class Ac2CheatPanel extends View {
                         && Math.abs(y - downY) < 24f * s) {
                     if (closeRect.contains(x, y)) { onClose.run(); return true; }
                     Key k = rowAt(x, y);
-                    if (k != null && k.cheat == key.cheat) {
+                    // key is null when the press started on CLOSE and drifted onto a row
+                    if (k != null && key != null && k.cheat == key.cheat) {
                         // Unbound row: a tap re-arms the sweep from scratch instead of toggling a
                         // freeze that has nothing to freeze. Bound row: the tap is the freeze.
                         if (k.cheat.abs == 0) cheats.reset(k.cheat);

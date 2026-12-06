@@ -31,6 +31,9 @@
     <string name="set_lang">"Sprache"</string>
     <string name="set_driver">"Vulkan-Treiber"</string>
     <string name="set_driver_vals">Auto (Turnip)|Turnip|System</string>
+    <string name="preparing_mods">Mods werden vorbereitet…</string>
+    <string name="driver_remove_confirm">Alle %d installierten Treiberpakete entfernen? Danach gilt der System-Vulkan-Treiber.</string>
+    <string name="driver_remove_yes">ENTFERNEN</string>
     <string name="set_gfx">Grafikprofil</string>
     <string name="set_gfx_vals">Datei behalten|niedrig|mittel|hoch</string>
     <string name="driver_importing">Treiber wird installiert\u2026</string>

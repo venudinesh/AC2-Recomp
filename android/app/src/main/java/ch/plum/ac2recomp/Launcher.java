@@ -1429,7 +1429,8 @@ final class Launcher {
                 act.openMods();
                 break;
             case A_IMPORT:
-                importing = false;
+                // the copy runs on its own thread; clearing the flag here only threw away the
+                // progress bar and the CANCEL button while the import kept going
                 showImport();
                 break;
             case A_IMPORT2:
@@ -1466,11 +1467,23 @@ final class Launcher {
                 act.installDriver();
                 break;
             case A_DRIVER_REMOVE:
-                act.removeDrivers();
+                // one tap used to delete every installed pack; the purge row next door asks twice
+                confirmRemoveDrivers();
                 break;
             default:
                 break;
         }
+    }
+
+    private void confirmRemoveDrivers() {
+        String[] ids = driverIdsCached();
+        if (ids.length == 0) { act.removeDrivers(); return; }    // nothing to lose
+        new android.app.AlertDialog.Builder(a)
+                .setTitle(S.t(R.string.set_driver_remove))
+                .setMessage(S.f(R.string.driver_remove_confirm, ids.length))
+                .setPositiveButton(S.t(R.string.driver_remove_yes), (d, w) -> act.removeDrivers())
+                .setNegativeButton(S.t(R.string.btn_cancel), null)
+                .show();
     }
 
     private static float easeOut(float value) {

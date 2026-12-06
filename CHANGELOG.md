@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.4.9 - 2026-12-06
+
+Second read-through, this time of the code the first pass did not open: the editor, the mod
+deployer, the memory reader and the keyboard bridge. Twelve fixes.
+
+- **A layout edited in Settings never reached the game.** The settings page edits a TouchPad of
+  its own; the pad the game draws was built in onCreate and nothing re-read the store, so the new
+  geometry only appeared after the app was killed. reloadLayout() runs on close now. Verified:
+  moved LOCK-ON to the stick in Settings, pressed PLAY, it drew there in the running game.
+- **The mod overlay was deployed on the UI thread at PLAY.** ensureDeployedQuiet() copied every
+  enabled mod and parsed every .CT inside a button press. It runs on a worker behind *Preparing
+  mods*, and the start waits for it.
+- **Rumble crashed the process on Android 10 and 11.** InputDevice.getVibrator() is API 31 and
+  minSdk is 29; the NoSuchMethodError is an Error, so catch (Exception) missed it. Guarded.
+- **The memory reader could read the wrong offset.** RandomAccessFile carries the file position,
+  and the 5 Hz freeze thread and the scan thread seeked it independently: a scan could filter a
+  chunk read from elsewhere, bind an address that was not the object, and freeze-write it. One
+  lock over every accessor now.
+- **The cheat sheet crashed if a finger drifted off CLOSE onto a row** - key was null in the tap
+  comparison. Guarded.
+- **Remove installed drivers deleted every pack on one tap**, unlike purge next door. It asks now.
+  Verified: "Remove all 2 installed driver packs?"
+- **A dropped Nexus download left its .part behind** for good - the same bug fixed in GameImporter
+  and missed here. Deleted on any failure.
+- **Forward delete deleted backwards**, and most punctuation never reached the game at all:
+  deleteSurroundingText(after) sent a backspace, and type() mapped only letters, digits, space,
+  dot and dash. The US-layout printable set maps now; anything else is logged, not dropped in
+  silence.
+- **Tapping IMPORT during a copy hid the progress bar and CANCEL** while the copy kept running.
+- **A resumed ZIP import under-counted its progress**: files already present skipped ahead without
+  adding their size.
+- **A provider-supplied display name was used as a path component** with no .. check, unlike
+  extractZip.
+- **Assassin2.ini was still normalised**: one EOL was chosen from "contains CRLF" and applied to
+  every line, so a mixed-ending file was rewritten. Each line keeps its own ending. Verified:
+  pushed a 50/50 CRLF/LF ini (63/63), set the profile to high, the write kept 63/63 and the size;
+  the game then rewrote it to LF itself, which is the engine, not us.
+
 ## 0.4.8 - 2026-12-06
 
 A read-through of the whole app: twelve fixes, each re-checked on the POCO F6.

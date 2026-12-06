@@ -31,6 +31,9 @@
     <string name="set_lang">"Idioma"</string>
     <string name="set_driver">"Controlador Vulkan"</string>
     <string name="set_driver_vals">Auto (Turnip)|Turnip|Sistema</string>
+    <string name="preparing_mods">Preparando mods…</string>
+    <string name="driver_remove_confirm">¿Eliminar los %d paquetes de controladores instalados? Se usará el controlador Vulkan del sistema.</string>
+    <string name="driver_remove_yes">ELIMINAR</string>
     <string name="set_gfx">Perfil gr\u00e1fico</string>
     <string name="set_gfx_vals">dejar el archivo|bajo|medio|alto</string>
     <string name="driver_importing">Instalando controlador\u2026</string>

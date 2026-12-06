@@ -407,32 +407,38 @@ final class Ac2NexusModsClient {
             long startMs = System.currentTimeMillis();
             long lastCbMs = 0L;
 
-            try (InputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
-                 FileOutputStream out = new FileOutputStream(part)) {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    if (cancelFlag != null && cancelFlag.get()) {
-                        out.close();
-                        part.delete();
-                        throw new IOException("Download cancelled");
-                    }
-                    out.write(buf, 0, n);
-                    done += n;
-                    long now = System.currentTimeMillis();
-                    if (progress != null && (now - lastCbMs >= 160L || (total > 0 && done >= total))) {
-                        lastCbMs = now;
-                        long elapsed = Math.max(1L, now - startMs);
-                        long bps = (done * 1000L) / elapsed;
-                        progress.onProgress(done, total, bps);
+            boolean complete = false;
+            try {
+                try (InputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
+                     FileOutputStream out = new FileOutputStream(part)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        if (cancelFlag != null && cancelFlag.get()) {
+                            throw new IOException("Download cancelled");
+                        }
+                        out.write(buf, 0, n);
+                        done += n;
+                        long now = System.currentTimeMillis();
+                        if (progress != null && (now - lastCbMs >= 160L || (total > 0 && done >= total))) {
+                            lastCbMs = now;
+                            long elapsed = Math.max(1L, now - startMs);
+                            long bps = (done * 1000L) / elapsed;
+                            progress.onProgress(done, total, bps);
+                        }
                     }
                 }
+                if (dest.exists()) dest.delete();
+                if (!part.renameTo(dest)) {
+                    throw new IOException("Failed to finalize downloaded file: " + dest.getName());
+                }
+                complete = true;
+                return dest;
+            } finally {
+                // a cancel deletes it by hand; a dropped connection never did, so a half gigabyte
+                // sat in downloads/ until the app was reinstalled
+                if (!complete) part.delete();
             }
-            if (dest.exists()) dest.delete();
-            if (!part.renameTo(dest)) {
-                throw new IOException("Failed to finalize downloaded file: " + dest.getName());
-            }
-            return dest;
         } finally {
             conn.disconnect();
         }

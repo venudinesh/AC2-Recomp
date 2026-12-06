@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.BaseInputConnection;
@@ -44,7 +45,11 @@ final class TextSink extends View {
                 return true;
             }
             @Override public boolean deleteSurroundingText(int before, int after) {
-                for (int i = 0; i < Math.max(1, before); i++) tap(0x08);
+                // "before" is backspace, "after" is forward delete. Treating (0,1) as a backspace
+                // deleted the character to the left of a caret the player had moved to the right.
+                if (before > 0) for (int i = 0; i < before; i++) tap(0x08);
+                else if (after > 0) for (int i = 0; i < after; i++) tap(0x2E);
+                else tap(0x08);          // an IME that reports neither still means one delete
                 return true;
             }
             @Override public boolean performEditorAction(int action) { tap(0x0D); return true; }
@@ -69,16 +74,45 @@ final class TextSink extends View {
     }
     private void tap(int vk) { press(vk, false); }
 
+    /**
+     * One character to a Windows key press. The game reads VK + ToUnicode, so a character that has
+     * no key produces nothing: accented letters would need a dead-key state we cannot set from
+     * here, and are logged instead of being dropped in silence. Everything printable on a US
+     * layout maps.
+     */
     private void type(char ch) {
         int vk = 0; boolean shift = false;
         if (ch >= 'a' && ch <= 'z') vk = 'A' + (ch - 'a');
         else if (ch >= 'A' && ch <= 'Z') { vk = ch; shift = true; }
         else if (ch >= '0' && ch <= '9') vk = ch;
-        else if (ch == ' ') vk = 0x20;
-        else if (ch == '-') vk = 0xBD;
-        else if (ch == '_') { vk = 0xBD; shift = true; }
-        else if (ch == '.') vk = 0xBE;
-        if (vk == 0) return;
+        else {
+            switch (ch) {
+                case ' ':  vk = 0x20; break;
+                case '-':  vk = 0xBD; break;
+                case '_':  vk = 0xBD; shift = true; break;
+                case '=':  vk = 0xBB; break;
+                case '+':  vk = 0xBB; shift = true; break;
+                case '.':  vk = 0xBE; break;
+                case ',':  vk = 0xBC; break;
+                case '<':  vk = 0xBC; shift = true; break;
+                case '!':  vk = '1'; shift = true; break;
+                case '?':  vk = 0xBF; shift = true; break;
+                case '/':  vk = 0xBF; break;
+                case ';':  vk = 0xBA; break;
+                case ':':  vk = 0xBA; shift = true; break;
+                case '\'': vk = 0xDE; break;
+                case '"':  vk = 0xDE; shift = true; break;
+                case '@':  vk = '2'; shift = true; break;
+                case '#':  vk = '3'; shift = true; break;
+                case '(':  vk = '9'; shift = true; break;
+                case ')':  vk = '0'; shift = true; break;
+                default:   break;
+            }
+        }
+        if (vk == 0) {
+            Log.d("TextSink", "no key for U+" + String.format("%04X", (int) ch) + ", dropped");
+            return;
+        }
         press(vk, shift);
     }
 
