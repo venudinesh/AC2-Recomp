@@ -75,12 +75,12 @@ or endorsed by Ubisoft or Valve.
 
 ## Status
 
-**v0.4.8** — pad art from the game own textures, layout editor, installable Vulkan driver
+**v0.4.9** — pad art from the game own textures, layout editor, installable Vulkan driver
 packs, fast run on the left stick, scrollable settings in five languages, and the bundled MIT
 Mesa Turnip for Adreno 6xx/7xx. Previous: v0.1.3 (Mod Manager, Nexus Mods Hub, native .CT
 AutoAssembler for mods like [Definitive AC2 Parkour Mod #132](https://www.nexusmods.com/assassinscreedii/mods/132))
 and v0.1.1 (AOT). See [port/RECOMP_STATUS.md](port/RECOMP_STATUS.md) for host and device
-verification status.
+verification status. Latest build: [v0.4.9](https://github.com/venudinesh/AC2-Recomp/releases/tag/v0.4.9).
 
 ## Quick Start (Lazy JIT APK — No PC Build Needed)
 
