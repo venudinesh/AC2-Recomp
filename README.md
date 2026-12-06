@@ -75,7 +75,7 @@ or endorsed by Ubisoft or Valve.
 
 ## Status
 
-**v0.4.7** — pad art from the game own textures, layout editor, installable Vulkan driver
+**v0.4.8** — pad art from the game own textures, layout editor, installable Vulkan driver
 packs, fast run on the left stick, scrollable settings in five languages, and the bundled MIT
 Mesa Turnip for Adreno 6xx/7xx. Previous: v0.1.3 (Mod Manager, Nexus Mods Hub, native .CT
 AutoAssembler for mods like [Definitive AC2 Parkour Mod #132](https://www.nexusmods.com/assassinscreedii/mods/132))

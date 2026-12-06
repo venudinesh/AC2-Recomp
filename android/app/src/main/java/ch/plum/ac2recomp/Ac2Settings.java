@@ -47,7 +47,12 @@ final class Ac2Settings {
         final File ini = find(userDir);
         if (ini == null) { Log.i(TAG, "no " + INI_NAME + " under " + userDir); return; }
         try {
-            List<String> lines = Files.readAllLines(ini.toPath(), StandardCharsets.UTF_8);
+            final String text = new String(Files.readAllBytes(ini.toPath()), StandardCharsets.UTF_8);
+            // Keep the file's own line endings and its final newline: readAllLines + "\n" rewrote
+            // a CRLF file as LF and dropped the last break, which is not what "byte-identical"
+            // promised. -1 keeps the empty tail that a trailing newline produces.
+            final String eol = text.contains("\r\n") ? "\r\n" : "\n";
+            final List<String> lines = new ArrayList<>(java.util.Arrays.asList(text.split("\r?\n", -1)));
             boolean changed = false;
             int sec = 0;   // 0 = outside [Graphics], 1 = inside, 2 = past it
             for (int i = 0; i < lines.size(); i++) {
@@ -68,8 +73,11 @@ final class Ac2Settings {
                 }
             }
             if (!changed) { Log.i(TAG, "graphics already " + profile); return; }
-            final StringBuilder sb = new StringBuilder(lines.size() * 32);
-            for (String l : lines) sb.append(l).append('\n');
+            final StringBuilder sb = new StringBuilder(text.length() + 64);
+            for (int i = 0; i < lines.size(); i++) {
+                if (i > 0) sb.append(eol);
+                sb.append(lines.get(i));
+            }
             try (FileOutputStream out = new FileOutputStream(ini, false)) {
                 out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
                 out.getFD().sync();

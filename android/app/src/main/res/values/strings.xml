@@ -33,6 +33,7 @@
     <string name="set_lang">"Language"</string>
     <string name="set_driver">"Vulkan driver"</string>
     <string name="set_driver_vals">Auto (Turnip)|Turnip|System</string>
+    <string name="driver_importing">Installing driver\u2026</string>
     <string name="set_driver_install">"Install Vulkan driver (zip)"</string>
     <string name="set_driver_remove">"Remove installed drivers"</string>
     <string name="driver_none">"not installed"</string>

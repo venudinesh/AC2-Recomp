@@ -177,18 +177,21 @@ final class Launcher {
         page = PAGE_SETTINGS;
         view.focusedAction = A_NONE;
         view.settingsScroll = 0f;
+        invalidateCaches();          // packs and the JIT cache may have changed since last time
         view.invalidate();
     }
 
     void refreshPage() {
         view.textDirty = true;
         view.panelDirty = true;
+        invalidateCaches();          // driver install/remove and JIT clears land here
         view.invalidate();
     }
 
     /** Gamepad B / Back on the start screen: one page up. */
     boolean back() {
-        if (importing) return true;
+        // The copy runs on its own thread and keeps going; leaving the page only stops watching
+        // it. Swallowing the gesture left CANCEL as the only way out.
         if (page != PAGE_MAIN) {
             showMain();
             return true;
@@ -228,8 +231,40 @@ final class Launcher {
      * phone holding three drivers can still choose between them. A pack is named {@code c:<id>};
      * if it is deleted the name matches nothing and the launch falls back to auto.
      */
+    /* The surface redraws every frame, so anything that touches the filesystem is read once and
+       kept until something that can change it says otherwise. */
+    private String[] drvIds, drvNames;
+    private String jitInfo;
+    private boolean jitInfoLoaded;
+
+    void invalidateCaches() {
+        drvIds = null;
+        drvNames = null;
+        jitInfoLoaded = false;
+        jitInfo = null;
+    }
+
+    private String[] driverIdsCached() {
+        if (drvIds == null) drvIds = act.installedDriverIds();
+        return drvIds;
+    }
+
+    private String[] driverNamesCached() {
+        if (drvNames == null) drvNames = act.installedDriverNames();
+        return drvNames;
+    }
+
+    private String jitInfoCached() {
+        if (!jitInfoLoaded) {
+            String info = act.jitCacheInfo();
+            jitInfo = info != null ? info : "";
+            jitInfoLoaded = true;
+        }
+        return jitInfo;
+    }
+
     private String[] driverKeys() {
-        String[] ids = act.installedDriverIds();
+        String[] ids = driverIdsCached();
         String[] keys = new String[3 + ids.length];
         keys[0] = "auto";
         keys[1] = "turnip";
@@ -240,7 +275,7 @@ final class Launcher {
 
     private String[] driverLabels() {
         String[] base = S.list(R.string.set_driver_vals);
-        String[] names = act.installedDriverNames();
+        String[] names = driverNamesCached();
         String[] out = new String[3 + names.length];
         for (int i = 0; i < out.length; i++) {
             out[i] = i < 3 ? (i < base.length ? base[i] : "") : names[i - 3];
@@ -319,6 +354,7 @@ final class Launcher {
         private float panelUnit = -1f;
         private int detailTextWidth = -1, panelTextWidth = -1, importTextWidth = -1, settingsTextWidth = -1;
         private float settingsNoteTop = -1f;
+        private String settingsNoteText = "";   // the note is laid out once per language
 
         private final Typeface heavy = Typeface.create("sans-serif-condensed", Typeface.BOLD);
         private final Typeface semi = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -408,6 +444,9 @@ final class Launcher {
 
         private void place(int action, float left, float top, float right, float bottom) {
             hit[action].set(left, top, right, bottom);
+            // one control too many on a page would otherwise be an AIOOBE inside onDraw, which is
+            // a crash loop rather than a missing button
+            if (activeCount >= active.length) return;
             active[activeCount++] = action;
         }
 
@@ -981,10 +1020,14 @@ final class Launcher {
 
             float noteTop = listTop + perColumn * (rowHeight + 8f * u) + 10f * u;
             int noteWidth = Math.max(1, Math.round(width - 4f * u));
-            if (settingsNoteLayout == null || settingsTextWidth != noteWidth || settingsNoteTop != noteTop) {
-                settingsNoteLayout = wrap(S.t(R.string.settings_note), 10f, 500, 0xFFC9C3B9, 0.4f, u, noteWidth, 3);
+            String noteText = S.t(R.string.settings_note);
+            // width and top are the same in every language; the text is what changes
+            if (settingsNoteLayout == null || settingsTextWidth != noteWidth || settingsNoteTop != noteTop
+                    || !noteText.equals(settingsNoteText)) {
+                settingsNoteLayout = wrap(noteText, 10f, 500, 0xFFC9C3B9, 0.4f, u, noteWidth, 3);
                 settingsTextWidth = noteWidth;
                 settingsNoteTop = noteTop;
+                settingsNoteText = noteText;
             }
 
             // The list outgrew the screen at seven settings plus its three action rows, and the
@@ -1031,8 +1074,16 @@ final class Launcher {
                 c.drawRoundRect(rx, ty, rx + 1.6f * u, ty + thumb, 1f, 1f, fillPaint);
             }
 
-            drawLine(c, S.t(R.string.settings_saved), left, contentBottom - 14f * u, 14f * u,
-                    9.5f, 600, RED_HOT, 1.4f, u);
+            // The install and remove rows live on this page, so their answer has to land here.
+            // The main page has its own notice line; without this the string was set and never
+            // painted until the player walked back.
+            if (notice.isEmpty()) {
+                drawLine(c, S.t(R.string.settings_saved), left, contentBottom - 14f * u, 14f * u,
+                        9.5f, 600, RED_HOT, 1.4f, u);
+            } else {
+                drawClippedText(c, notice, left, contentBottom - 14f * u, 14f * u,
+                        9.5f, 600, RED_HOT, 1.4f, u, Math.max(1f, width - 130f * u));
+            }
             drawLine(c, "v" + versionName, right - 120f * u, contentBottom - 12f * u, 12f * u,
                     9.5f, 500, withAlpha(DIM, 200), 1f, u);
         }
@@ -1059,7 +1110,7 @@ final class Launcher {
             else if (action == A_DRIVER_INSTALL) label = S.t(R.string.set_driver_install);
             else if (action == A_DRIVER_REMOVE) label = S.t(R.string.set_driver_remove);
             else if (action == A_JIT) {
-                String info = act.jitCacheInfo();
+                String info = jitInfoCached();
                 label = info != null && !info.isEmpty()
                         ? S.f(R.string.btn_clear_jit_size, info) : S.t(R.string.btn_clear_jit);
             } else label = S.t(R.string.btn_copy_log);

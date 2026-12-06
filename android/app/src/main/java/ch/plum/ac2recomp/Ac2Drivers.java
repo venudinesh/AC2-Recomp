@@ -37,10 +37,18 @@ final class Ac2Drivers {
     private static final String TAG = "Ac2Drivers";
     private static final long MAX_DRIVER_BYTES = 512L << 20;
 
-    /** Files a pack may carry that are never the ICD. */
+    /**
+     * Files a pack may carry that are never the ICD: the adrenotools hooks, and the GL/EGL blobs
+     * a vendor pack ships beside its Vulkan driver. {@code libvulkan.so} is deliberately not on
+     * this list - some repacks name their ICD exactly that, and a wrong pick fails at load into
+     * the system fallback, which is recoverable; refusing the pack is not.
+     */
     private static final String[] NOT_THE_DRIVER = {
-            "libhook", "libadrenotools", "libglesv2", "libegl", "libglesv1", "libvulkan.so"
+            "libhook", "libadrenotools", "libglesv2", "libegl", "libglesv1"
     };
+
+    /** e_machine of AArch64, the only ABI this app runs on. */
+    private static final int EM_AARCH64 = 0xB7;
 
     private final File root;
 
@@ -105,7 +113,11 @@ final class Ac2Drivers {
             if (name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
                 if (!unpack(ctx, uri, dir)) { deleteTree(dir); return null; }
             } else {
-                File out = new File(dir, "libvulkan_" + slug + ".so");
+                // a bare .so keeps its own name: prefixing it produced libvulkan_libvulkan_*.so
+                String libName = name.toLowerCase(Locale.ROOT).endsWith(".so")
+                        ? name.replace('/', '_').replace('\\', '_')
+                        : "libvulkan_" + slug + ".so";
+                File out = new File(dir, libName);
                 try (InputStream in = ctx.getContentResolver().openInputStream(uri);
                      FileOutputStream fo = new FileOutputStream(out)) {
                     if (in == null || copy(in, fo) <= 0) { deleteTree(dir); return null; }
@@ -173,6 +185,10 @@ final class Ac2Drivers {
                 if (base.equals(bad + ".so") || base.startsWith(bad)) { banned = true; break; }
             }
             if (banned) continue;
+            if (!isArm64(f)) {
+                Log.w(TAG, "skipping " + f.getName() + ": not an arm64 ELF");
+                continue;
+            }
             long score = f.length();
             if (base.contains("vulkan")) score += 1L << 40;
             if (base.contains("freedreno") || base.contains("turnip") || base.contains("adreno")) {
@@ -181,6 +197,24 @@ final class Ac2Drivers {
             if (score > bestScore) { bestScore = score; best = f; }
         }
         return best;
+    }
+
+    /**
+     * A driver pack is sometimes a mixed bag (arm64 plus x86_64 builds of the same driver). The
+     * app only ever loads arm64, so anything else is not a candidate: installing an x86_64 ICD
+     * would look successful and then fail at boot.
+     */
+    private static boolean isArm64(File f) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r")) {
+            if (raf.length() < 20) return false;
+            byte[] h = new byte[20];
+            raf.readFully(h);
+            if (h[0] != 0x7F || h[1] != 'E' || h[2] != 'L' || h[3] != 'F') return false;
+            int machine = (h[18] & 0xFF) | ((h[19] & 0xFF) << 8);
+            return machine == EM_AARCH64;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static void collect(File dir, List<File> out, int depth) {

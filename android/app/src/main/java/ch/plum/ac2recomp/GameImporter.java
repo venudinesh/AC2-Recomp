@@ -225,27 +225,40 @@ final class GameImporter {
     private void copy(InputStream in, File out, String rel) throws IOException {
         out.getParentFile().mkdirs();
         File part = new File(out.getPath() + ".part");
-        try (OutputStream o = new FileOutputStream(part)) {
-            int k;
-            while ((k = in.read(buf)) > 0) {
-                if (cancelled) throw new IOException("abgebrochen");
-                o.write(buf, 0, k); done += k; tick(rel);
+        boolean complete = false;
+        try {
+            try (OutputStream o = new FileOutputStream(part)) {
+                int k;
+                while ((k = in.read(buf)) > 0) {
+                    if (cancelled) throw new IOException("abgebrochen");
+                    o.write(buf, 0, k); done += k; tick(rel);
+                }
             }
+            if (!part.renameTo(out)) { out.delete(); if (!part.renameTo(out)) throw new IOException("cannot write " + out); }
+            complete = true;
+        } finally {
+            // a cancelled or failed copy must not leave a multi-gigabyte .part behind
+            if (!complete) part.delete();
         }
-        if (!part.renameTo(out)) { out.delete(); if (!part.renameTo(out)) throw new IOException("cannot write " + out); }
     }
 
     private void copyZip(ZipInputStream in, File out, String rel, CountingStream counted) throws IOException {
         out.getParentFile().mkdirs();
         File part = new File(out.getPath() + ".part");
-        try (OutputStream o = new FileOutputStream(part)) {
-            int k;
-            while ((k = in.read(buf)) > 0) {
-                if (cancelled) throw new IOException("abgebrochen");
-                o.write(buf, 0, k); done = counted.count; tick(rel);
+        boolean complete = false;
+        try {
+            try (OutputStream o = new FileOutputStream(part)) {
+                int k;
+                while ((k = in.read(buf)) > 0) {
+                    if (cancelled) throw new IOException("abgebrochen");
+                    o.write(buf, 0, k); done = counted.count; tick(rel);
+                }
             }
+            if (!part.renameTo(out)) { out.delete(); if (!part.renameTo(out)) throw new IOException("cannot write " + out); }
+            complete = true;
+        } finally {
+            if (!complete) part.delete();
         }
-        if (!part.renameTo(out)) { out.delete(); if (!part.renameTo(out)) throw new IOException("cannot write " + out); }
     }
 
     private void tick(String rel) {

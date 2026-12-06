@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.4.8 - 2026-12-06
+
+A read-through of the whole app: twelve fixes, each re-checked on the POCO F6.
+
+- **Settings footnote followed the wrong language**: the note was laid out once per width and
+  position, and a language change moves neither, so the paragraph stayed English under a French
+  header. The cache key is the text itself now.
+- **set_gfx and set_gfx_vals existed only in English**: 91 keys in values, 89 in each translation,
+  so four locales showed "Graphics profile - low" between translated rows. Added, together with
+  driver_importing; all five files are at 92 keys.
+- **Driver install and remove reported nowhere**: the notice was only painted on the main page, so
+  the answer to a button on the settings page was invisible until the player walked back. The
+  settings footer shows it now, falling back to SAVED.
+- **Driver unpack ran on the UI thread**: up to half a gigabyte of zip reads inside
+  onActivityResult, an ANR waiting for a big or slow pack. It runs on its own thread and posts
+  the result, like every other import in the app.
+- **Filesystem walks inside onDraw**: the surface redraws every frame, and the settings page asked
+  for the installed packs (two directory scans) and the JIT cache size (recursive walk) per frame.
+  Both are cached now, invalidated on install/remove/clear and on page entry.
+- **Ac2Drivers refused legitimately named ICDs and never checked the ABI**: libvulkan.so was on
+  the never-the-driver list and the match was a prefix, so packs naming their ICD exactly that
+  failed. The list holds only the adrenotools and GL sidecars now, and every candidate must be an
+  AArch64 ELF, so an x86_64 pack is refused at import instead of failing at boot.
+- **Assassin2.ini was rewritten with LF and lost its final newline** while the class promised every
+  other line stayed byte-identical. Endings and the trailing break are preserved; the write still
+  touches only the seven graphics keys.
+- **Cancelled imports left .part files**: a cancelled 5.8 GB import could leave gigabytes behind.
+  The partial file is removed on any failure.
+- **place() could overflow the action arrays**: active[activeCount++] with no bound, which would
+  have been an AIOOBE inside onDraw - a crash loop, not a missing button.
+- **Back was swallowed on the import page**: the copy runs on its own thread, so leaving the page
+  only stops watching it; CANCEL was the only way out.
+- **A bare .so import was named libvulkan_libvulkan_*.so**; it keeps its own file name.
+- README screenshots retaken on 0.4.8, in English.
+
 ## 0.4.7 - 2026-12-06
 - **Installable Vulkan driver packs (`Ac2Drivers.java`, `Launcher.java`, `MainActivity.java`)**:
   Settings -> *Install Vulkan driver (zip)* takes the pack as the archive it ships in - Turnip,

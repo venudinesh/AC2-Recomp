@@ -259,6 +259,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 File dir = new File(userDir(), "jit-cache");
                 int n = nativeClearJitCache(dir.getAbsolutePath());
                 launcher.setStatusNotice(S.f(R.string.jit_cleared, n));
+                launcher.refreshPage();          // the row shows the size, so re-read it
             }
             @Override public String jitCacheInfo() {
                 File dir = new File(userDir(), "jit-cache");
@@ -599,17 +600,25 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         super.onActivityResult(req, res, data);
         if (req == REQ_DRIVER) {
             if (res == RESULT_OK && data != null && data.getData() != null) {
-                String id = drivers.importUri(this, data.getData());
-                if (id != null) {
-                    prefs.edit().putString(Ac2Drivers.PREF, id)
-                            .putString("driver", "c:" + id).apply();
-                    Ac2Drivers.Entry e = drivers.find(id);
-                    launcher.setStatusNotice(S.f(R.string.driver_installed,
-                            e != null ? e.name : id));
-                } else {
-                    launcher.setStatusNotice(S.t(R.string.driver_bad_pack));
-                }
-                launcher.refreshPage();
+                // Unpacking a pack is up to half a gigabyte of zip reads and writes; doing it on
+                // the UI thread froze the launcher and could ANR on a large or slow pack.
+                android.net.Uri uri = data.getData();
+                launcher.setStatusNotice(S.t(R.string.driver_importing));
+                new Thread(() -> {
+                    String id = drivers.importUri(this, uri);
+                    ui.post(() -> {
+                        if (id != null) {
+                            prefs.edit().putString(Ac2Drivers.PREF, id)
+                                    .putString("driver", "c:" + id).apply();
+                            Ac2Drivers.Entry e = drivers.find(id);
+                            launcher.setStatusNotice(S.f(R.string.driver_installed,
+                                    e != null ? e.name : id));
+                        } else {
+                            launcher.setStatusNotice(S.t(R.string.driver_bad_pack));
+                        }
+                        launcher.refreshPage();
+                    });
+                }, "driver-import").start();
             }
             return;
         }

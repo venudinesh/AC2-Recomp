@@ -31,6 +31,9 @@
     <string name="set_lang">"Sprache"</string>
     <string name="set_driver">"Vulkan-Treiber"</string>
     <string name="set_driver_vals">Auto (Turnip)|Turnip|System</string>
+    <string name="set_gfx">Grafikprofil</string>
+    <string name="set_gfx_vals">Datei behalten|niedrig|mittel|hoch</string>
+    <string name="driver_importing">Treiber wird installiert\u2026</string>
     <string name="set_driver_install">"Vulkan-Treiber installieren (Zip)"</string>
     <string name="set_driver_remove">"Installierte Treiber entfernen"</string>
     <string name="driver_none">"nicht installiert"</string>

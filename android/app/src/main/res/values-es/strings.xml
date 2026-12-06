@@ -31,6 +31,9 @@
     <string name="set_lang">"Idioma"</string>
     <string name="set_driver">"Controlador Vulkan"</string>
     <string name="set_driver_vals">Auto (Turnip)|Turnip|Sistema</string>
+    <string name="set_gfx">Perfil gr\u00e1fico</string>
+    <string name="set_gfx_vals">dejar el archivo|bajo|medio|alto</string>
+    <string name="driver_importing">Instalando controlador\u2026</string>
     <string name="set_driver_install">"Instalar controlador Vulkan (zip)"</string>
     <string name="set_driver_remove">"Borrar controladores instalados"</string>
     <string name="driver_none">"no instalado"</string>
