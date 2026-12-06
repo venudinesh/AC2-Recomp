@@ -72,15 +72,20 @@ or endorsed by Ubisoft or Valve.
   thresholds (engage / release) stop it chattering at the edge. On/off in settings, game mode only.
 - **English, German, French, Italian, Spanish** launcher and settings, with a scrollable settings
   page so nothing hides below the fold.
+- **In-app cheats, fully offline.** The CHT chip opens a sheet with GOD MODE, FLORINS, MARK SPOT
+  and GO TO SPOT. No table is downloaded and no address is called home: the objects are resolved
+  against the running game. See [docs/CHEATS.md](docs/CHEATS.md).
 
 ## Status
 
-**v0.5.0** - pad art from the game own textures, layout editor, installable Vulkan driver
-packs, fast run on the left stick, scrollable settings in five languages, and the bundled MIT
-Mesa Turnip for Adreno 6xx/7xx. Previous: v0.1.3 (Mod Manager, Nexus Mods Hub, native .CT
+**v0.6.0** - the cheat sheet rebuilt from nothing and fully offline: GOD MODE and FLORINS hold a
+verified field, MARK SPOT and GO TO SPOT move the player, and a diagnostic behind a held row names
+a field instead of trusting a table from another build. Previous: v0.5.0 (pad art from the game
+own textures, layout editor, installable Vulkan driver packs, fast run on the left stick,
+scrollable settings in five languages), v0.1.3 (Mod Manager, Nexus Mods Hub, native .CT
 AutoAssembler for mods like [Definitive AC2 Parkour Mod #132](https://www.nexusmods.com/assassinscreedii/mods/132))
 and v0.1.1 (AOT). See [port/RECOMP_STATUS.md](port/RECOMP_STATUS.md) for host and device
-verification status. Latest build: [v0.5.0](https://github.com/venudinesh/AC2-Recomp/releases/tag/v0.5.0).
+verification status. Latest build: [v0.6.0](https://github.com/venudinesh/AC2-Recomp/releases/tag/v0.6.0).
 
 ## Quick Start (Lazy JIT APK — No PC Build Needed)
 

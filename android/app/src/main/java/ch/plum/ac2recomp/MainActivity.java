@@ -103,6 +103,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private FrameLayout frame;
     private TouchPad layoutEditor;   // the touch pad's editor when opened from the launcher settings
     private Ac2Drivers drivers;      // Vulkan drivers installed from a pack zip
+    private Ac2Cheats cheats;        // the local cheat engine, one worker thread
+    private Ac2CheatSheet cheatSheet; // its sheet, a full-screen overlay over the running game
     private static MainActivity current;
 
     @Override protected void onCreate(Bundle b) {
@@ -170,6 +172,16 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         });
         touchPad.setVisibility(View.GONE);
         frame.addView(touchPad, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // The cheat sheet lives above the pad: the engine is local, the sheet only sets flags.
+        // Both are created here so a settings-driven pad reload never loses the chip's wiring.
+        cheats = new Ac2Cheats(prefs, () -> {
+            if (cheatSheet != null && cheatSheet.getVisibility() == View.VISIBLE) ui.post(cheatSheet::invalidate);
+            else ui.post(touchPad::invalidate);
+        });
+        cheatSheet = new Ac2CheatSheet(this, cheats, () -> ui.post(this::closeCheats));
+        cheatSheet.setVisibility(View.GONE);
+        frame.addView(cheatSheet, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        touchPad.setCheatChip(() -> ui.post(this::openCheats), cheats::active);
         // Soft keyboard for the game's text fields (profile name): a small button top-right.
         textSink = new TextSink(this, (vk, down) -> nativeKey(vk, down));
         frame.addView(textSink, new FrameLayout.LayoutParams(1, 1));
@@ -461,6 +473,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         if (started) nativePause(true);      // returns when no frame is being presented any more
         super.onPause();
     }
+    @Override protected void onDestroy() {
+        // The worker holds /proc/self/mem; leave it running past finish() and it would keep a
+        // dead process' arena awake. Drop the sheet first so no invalidate lands mid-teardown.
+        if (cheats != null) cheats.stop();
+        cheatSheet = null;
+        super.onDestroy();
+    }
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
@@ -729,6 +748,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         assignPads();
         nativeStart(new File(gameDir(), "AssassinsCreedIIGame.exe").getAbsolutePath(), gameDir().getAbsolutePath(),
                 user.getAbsolutePath(), temp.getAbsolutePath());
+        // The arena exists from here on; the worker retries until it can verify the image, and
+        // the freeze loop only runs while something is armed.
+        if (cheats != null) cheats.start();
     }
 
     void poll() {
@@ -883,6 +905,26 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         layoutEditor.setEditMode(true);
     }
 
+    /**
+     * Open the cheat sheet over the running game. The engine is started once and retries its own
+     * attach — the arena does not exist until the image has been mapped, which happens seconds
+     * after the surface, so a sheet opened early simply says WAITING FOR GAME until it isn't.
+     */
+    void openCheats() {
+        if (!started || cheatSheet == null) return;
+        cheats.attach();
+        cheats.start();
+        cheatSheet.setVisibility(View.VISIBLE);
+        frame.bringChildToFront(cheatSheet);
+        cheatSheet.invalidate();
+    }
+
+    void closeCheats() {
+        if (cheatSheet == null) return;
+        cheatSheet.setVisibility(View.GONE);
+        touchPad.invalidate();
+    }
+
     void closePadEditor() {
         if (layoutEditor == null) return;
         frame.removeView(layoutEditor);
@@ -949,6 +991,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             return super.dispatchKeyEvent(e);
         }
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        // The cheat sheet is modal too: Back / ESC / pad-B close it, and every other key stops
+        // here. Without the second guard a controller could walk Ezio around behind the sheet.
+        if (cheatSheet != null && cheatSheet.getVisibility() == View.VISIBLE) {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
+                    || code == KeyEvent.KEYCODE_BUTTON_B) {
+                if (down && e.getRepeatCount() == 0) closeCheats();
+            }
+            return true;
+        }
         // While the pad's editor is open it owns Back. Without this the key fell through to the
         // game as ESC and the editor stayed up — the only way out was DONE, which saves. Back
         // here means cancel: unsaved drags are dropped and the stored layout comes back.

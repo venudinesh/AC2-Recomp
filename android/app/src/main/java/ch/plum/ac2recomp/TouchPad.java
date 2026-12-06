@@ -251,6 +251,10 @@ public class TouchPad extends View {
     private int editPointer = -1, pinchPointer = -1;
     private float grabDx, grabDy, pinchDist, pinchBase;
     private float gearCx, gearCy, gearR;
+    /* ---- cheat sheet door ------------------------------------------------------------------ */
+    private float chCx, chCy, chR;
+    private Runnable onCheats;                          // null until the launcher wires the sheet
+    private java.util.function.BooleanSupplier cheatsOn;
 
     /**
      * Two control sets, one array. AC2's front end navigates with the stick, the D-pad, PAUSE,
@@ -333,6 +337,7 @@ public class TouchPad extends View {
         }
         stCx = stAx * s; stCy = stAy * s; stR = stAr * s; stKnob = stAk * s;
         gearCx = getWidth() - 66f * s; gearCy = DH * s - 96f * s; gearR = 44f * s;
+        chCx = gearCx; chCy = gearCy - gearR * 2.55f; chR = gearR * 0.86f;
         modeCx = 138f * s; modeCy = 610f * s; modeW = 168f * s; modeH = 132f * s;
         line.setStrokeWidth(Math.max(1.6f, 2.0f * s));
     }
@@ -374,6 +379,22 @@ public class TouchPad extends View {
      */
     private boolean inGear(float x, float y) {
         float dx = x - gearCx, dy = y - gearCy, rr = gearR * 1.35f;
+        return dx * dx + dy * dy <= rr * rr;
+    }
+
+    /**
+     * The cheat sheet's chip. Wired by the launcher; until it is, the chip is drawn but does
+     * nothing, which is the same as the sheet not existing.
+     */
+    void setCheatChip(Runnable open, java.util.function.BooleanSupplier active) {
+        onCheats = open;
+        cheatsOn = active;
+        invalidate();
+    }
+
+    private boolean inCheatChip(float x, float y) {
+        if (onCheats == null) return false;
+        float dx = x - chCx, dy = y - chCy, rr = chR * 1.45f;
         return dx * dx + dy * dy <= rr * rr;
     }
 
@@ -426,6 +447,7 @@ public class TouchPad extends View {
             case MotionEvent.ACTION_POINTER_DOWN: {
                 float x = e.getX(idx), y = e.getY(idx);
                 if (act == MotionEvent.ACTION_DOWN && inGear(x, y)) { setEditMode(true); return true; }
+                if (act == MotionEvent.ACTION_DOWN && inCheatChip(x, y)) { onCheats.run(); return true; }
                 if (act == MotionEvent.ACTION_DOWN && inModeChip(x, y)) { toggleGameMode(); return true; }
                 Btn b = hit(x, y);
                 if (b != null && b.pointer < 0) {
@@ -1072,6 +1094,7 @@ public class TouchPad extends View {
         stick(c, stCx, stCy, stR, stKnob, stickPointer >= 0, lk[0], lk[1], fastRun);
         cameraGhost(c);
         gearChip(c);
+        cheatChip(c);
         modeChip(c);
         if (editMode) editChrome(c);
     }
@@ -1113,6 +1136,30 @@ public class TouchPad extends View {
             drawTracked(c, i == 0 ? "GAME" : "MENU", modeCx, (top + bot) * 0.5f + 8f * s,
                     Math.max(1f, 2.2f * s));
         }
+    }
+
+    /**
+     * The cheat sheet's door, directly above the gear: one chamfered plate in the same material,
+     * tinted with AC2's red ramp while anything is being held so the state is readable without
+     * opening the sheet.
+     */
+    private void cheatChip(Canvas c) {
+        if (editMode) return;
+        boolean on = cheatsOn != null && cheatsOn.getAsBoolean();
+        float cx = chCx, cy = chCy, R = chR;
+        fill.setShader(null);
+        path.reset();
+        chamfer(path, cx - R, cy - R, cx + R, cy + R, R * 0.42f);
+        fill.setColor(on ? 0x998A2D23 : 0x4D090807);
+        c.drawPath(path, fill);
+        line.setStrokeWidth(Math.max(1.1f, 1.3f * s));
+        line.setColor(on ? 0xE6C0301E : 0x80F4F1EC);
+        c.drawPath(path, line);
+
+        text.setTypeface(cond);
+        text.setTextSize(R * 0.80f);
+        text.setColor(on ? RED_LABEL : TEXT);
+        drawTracked(c, "CHT", cx, cy + R * 0.30f, Math.max(0.5f, R * 0.05f));
     }
 
     /** The layout editor's door: a gear in the right-hand black bar, off every game pixel. */
