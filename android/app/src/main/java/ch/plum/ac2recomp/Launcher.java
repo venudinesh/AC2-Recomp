@@ -327,6 +327,11 @@ final class Launcher {
         private final RectF tmp = new RectF();
 
         private final RectF[] hit = new RectF[A_COUNT];
+        /* The two arrows of a value row, in the same screen coordinates as hit[]. activate()
+           used to guess the direction from which half of the row the finger was in, which put
+           both arrows on the forward side and made the ‹ glyph a lie. */
+        private final RectF[] rowPrev = new RectF[A_COUNT];
+        private final RectF[] rowNext = new RectF[A_COUNT];
         private final int[] active = new int[A_COUNT];
         private final float[] pressFill = new float[A_COUNT];
         private final LinearGradient[] pressGrad = new LinearGradient[A_COUNT];
@@ -362,7 +367,11 @@ final class Launcher {
 
         Surface(Activity context) {
             super(context);
-            for (int i = 0; i < A_COUNT; i++) hit[i] = new RectF();
+            for (int i = 0; i < A_COUNT; i++) {
+                hit[i] = new RectF();
+                rowPrev[i] = new RectF();
+                rowNext[i] = new RectF();
+            }
             setBackgroundColor(Color.BLACK);
             setFocusable(true);
             setFocusableInTouchMode(true);
@@ -1130,6 +1139,10 @@ final class Launcher {
                 drawCenteredFit(c, valueLabel(row), value, 12.5f, 9.5f, 600, BONE, 0.3f, u, 2f * u);
                 drawCentered(c, "\u2039", prev, 22f, 500, RED_LITE, 0f, u, 0f);
                 drawCentered(c, "\u203a", next, 22f, 500, RED_LITE, 0f, u, 0f);
+                // the glyphs are 22px; give each one a finger-wide target either side
+                float grab = 5f * u;
+                rowPrev[action].set(prev.left - grab, bounds.top, prev.right + grab, bounds.bottom);
+                rowNext[action].set(next.left - grab, bounds.top, next.right + grab, bounds.bottom);
             } else {
                 drawLine(c, label, labelX, bounds.top, bounds.height(), 12.5f, 500, BONE, 0.4f, u);
                 RectF run = new RectF(bounds.right - 84f * u, bounds.top, bounds.right - 10f * u, bounds.bottom);
@@ -1248,7 +1261,7 @@ final class Launcher {
             lastFrame = now;
             float u = unit();
             activeCount = 0;
-            for (int i = 0; i < A_COUNT; i++) hit[i].setEmpty();
+            for (int i = 0; i < A_COUNT; i++) { hit[i].setEmpty(); rowPrev[i].setEmpty(); rowNext[i].setEmpty(); }
 
             float left = 26f * u;
             float right = getWidth() - 26f * u;
@@ -1288,6 +1301,16 @@ final class Launcher {
                 if (r.contains(x, y)) return active[i];
             }
             return A_NONE;
+        }
+
+        /**
+         * Which way a tap on a value row steps it. The ‹ glyph is backwards, the › glyph is
+         * forwards, and a tap anywhere else on the row keeps doing what it always did: forwards.
+         */
+        boolean backwardsAt(int action, float x, float y) {
+            if (action < 0 || action >= A_COUNT) return false;
+            RectF back = rowPrev[action];
+            return back != null && !back.isEmpty() && back.contains(x, y);
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
@@ -1413,9 +1436,7 @@ final class Launcher {
     private void activate(int action, float x, float y) {
         if (action >= A_SET_BASE && action < A_SET_BASE + SETTING_KEYS.length) {
             int idx = action - A_SET_BASE;
-            RectF r = view.hit[action];
-            boolean backwards = r.width() > 0f && x < r.centerX();
-            cycleSetting(idx, backwards);
+            cycleSetting(idx, view.backwardsAt(action, x, y));
             return;
         }
         switch (action) {
