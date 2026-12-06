@@ -98,8 +98,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private final int[] slotDevice = { NO_DEVICE, NO_DEVICE, NO_DEVICE, NO_DEVICE };
     private final int[][] pad = new int[PADS][8];      // buttons, hat, lt, rt, lx, ly, rx, ry
     private TouchPad touchPad;
-    private Ac2Cheats cheats;
-    private Ac2CheatPanel cheatPanel;
     private TextSink textSink;
     private TextView kbdButton;
     private FrameLayout frame;
@@ -172,19 +170,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         });
         touchPad.setVisibility(View.GONE);
         frame.addView(touchPad, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        // Cheats: the pad's florin chip opens this sheet, which sits above the pad so a toggle
-        // never lands on a control underneath it.
-        cheats = new Ac2Cheats(prefs, () -> ui.post(() -> {
-            if (cheatPanel != null && cheatPanel.getVisibility() == View.VISIBLE) cheatPanel.invalidate();
-        }));
-        cheatPanel = new Ac2CheatPanel(this, cheats, () -> cheatPanel.setVisibility(View.GONE));
-        cheatPanel.setVisibility(View.GONE);
-        frame.addView(cheatPanel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        touchPad.setCheatChipAction(() -> {
-            cheatPanel.setVisibility(View.VISIBLE);
-            cheatPanel.bringToFront();
-            cheatPanel.invalidate();
-        });
         // Soft keyboard for the game's text fields (profile name): a small button top-right.
         textSink = new TextSink(this, (vk, down) -> nativeKey(vk, down));
         frame.addView(textSink, new FrameLayout.LayoutParams(1, 1));
@@ -744,7 +729,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         assignPads();
         nativeStart(new File(gameDir(), "AssassinsCreedIIGame.exe").getAbsolutePath(), gameDir().getAbsolutePath(),
                 user.getAbsolutePath(), temp.getAbsolutePath());
-        if (cheats != null) { cheats.attach(); cheats.start(); }
     }
 
     void poll() {
@@ -831,27 +815,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         nativePad(slot, slotDevice[slot] != NO_DEVICE, st[0] | st[1], st[2], st[3], st[4], st[5], st[6], st[7]);
     }
 
-    /**
-     * Drive the on-screen pad's XInput slot from code instead of from a finger.
-     *
-     * <p>A scripted walk needs the axis held across frames. An injected swipe only produces one
-     * pointer position per event and lifts on the last one, so the game sees a handful of
-     * half-hearted taps rather than a stick pushed forward for seconds. This writes the axis
-     * straight into the slot the touch pad owns — the same slot a thumb would drive — and pushes
-     * it, so the engine reads a continuous stick. Values are in the XInput range.
-     */
-    static void stick(int lx, int ly, int rx, int ry, int buttons) {
-        MainActivity a = current;
-        if (a == null) return;
-        int slot = a.slotFor(TOUCH_DEVICE, true);
-        if (slot < 0) return;
-        a.pad[slot][0] = buttons;
-        a.pad[slot][4] = lx;
-        a.pad[slot][5] = ly;
-        a.pad[slot][6] = rx;
-        a.pad[slot][7] = ry;
-        a.sendPad(slot);
-    }
     static boolean isGamepad(InputDevice d) {
         if (d == null || d.isVirtual()) return false;
         int src = d.getSources();
@@ -942,7 +905,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         } else if (!show && touchPad.getVisibility() == View.VISIBLE) {
             touchPad.reset();
             touchPad.setVisibility(View.GONE);
-            if (cheatPanel != null) cheatPanel.setVisibility(View.GONE);
             releaseSlot(TOUCH_DEVICE);
         }
     }
@@ -987,11 +949,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             return super.dispatchKeyEvent(e);
         }
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
-        if (cheatPanel != null && cheatPanel.getVisibility() == View.VISIBLE
-                && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE)) {
-            if (down && e.getRepeatCount() == 0) cheatPanel.setVisibility(View.GONE);
-            return true;
-        }
         InputDevice dev = e.getDevice();
         int devSrc = (dev != null ? dev.getSources() : 0) | e.getSource();
         boolean fromPad = KeyEvent.isGamepadButton(code)

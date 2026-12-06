@@ -251,8 +251,6 @@ public class TouchPad extends View {
     private int editPointer = -1, pinchPointer = -1;
     private float grabDx, grabDy, pinchDist, pinchBase;
     private float gearCx, gearCy, gearR;
-    private float cheatCx, cheatCy, cheatR;
-    private Runnable onCheatChip;
 
     /**
      * Two control sets, one array. AC2's front end navigates with the stick, the D-pad, PAUSE,
@@ -335,7 +333,6 @@ public class TouchPad extends View {
         }
         stCx = stAx * s; stCy = stAy * s; stR = stAr * s; stKnob = stAk * s;
         gearCx = getWidth() - 66f * s; gearCy = DH * s - 96f * s; gearR = 44f * s;
-        cheatCx = gearCx; cheatCy = gearCy - 118f * s; cheatR = 44f * s;
         modeCx = 138f * s; modeCy = 610f * s; modeW = 168f * s; modeH = 132f * s;
         line.setStrokeWidth(Math.max(1.6f, 2.0f * s));
     }
@@ -379,14 +376,6 @@ public class TouchPad extends View {
         float dx = x - gearCx, dy = y - gearCy, rr = gearR * 1.35f;
         return dx * dx + dy * dy <= rr * rr;
     }
-
-    private boolean inCheatChip(float x, float y) {
-        float dx = x - cheatCx, dy = y - cheatCy, rr = cheatR * 1.35f;
-        return dx * dx + dy * dy <= rr * rr;
-    }
-
-    /** The cheat sheet's door. Set by the activity so the pad stays a view, not a controller. */
-    void setCheatChipAction(Runnable r) { onCheatChip = r; }
 
     private boolean inModeChip(float x, float y) {
         float hw = modeW * 0.5f, hh = modeH * 0.5f;
@@ -437,10 +426,6 @@ public class TouchPad extends View {
             case MotionEvent.ACTION_POINTER_DOWN: {
                 float x = e.getX(idx), y = e.getY(idx);
                 if (act == MotionEvent.ACTION_DOWN && inGear(x, y)) { setEditMode(true); return true; }
-                if (act == MotionEvent.ACTION_DOWN && inCheatChip(x, y)) {
-                    if (onCheatChip != null) onCheatChip.run();
-                    return true;
-                }
                 if (act == MotionEvent.ACTION_DOWN && inModeChip(x, y)) { toggleGameMode(); return true; }
                 Btn b = hit(x, y);
                 if (b != null && b.pointer < 0) {
@@ -1087,7 +1072,6 @@ public class TouchPad extends View {
         stick(c, stCx, stCy, stR, stKnob, stickPointer >= 0, lk[0], lk[1], fastRun);
         cameraGhost(c);
         gearChip(c);
-        cheatChip(c);
         modeChip(c);
         if (editMode) editChrome(c);
     }
@@ -1157,29 +1141,6 @@ public class TouchPad extends View {
         }
         fill.setColor(0xDFF4F1EC);
         c.drawCircle(cx, cy, R * 0.11f, fill);
-    }
-
-    /** The cheat sheet's door: a struck florin, next to the gear and off every game pixel. */
-    private void cheatChip(Canvas c) {
-        if (editMode) return;
-        float cx = cheatCx, cy = cheatCy, R = cheatR;
-        fill.setShader(null);
-        path.reset();
-        chamfer(path, cx - R, cy - R, cx + R, cy + R, R * 0.42f);
-        fill.setColor(0x4D090807);
-        c.drawPath(path, fill);
-        line.setStrokeWidth(Math.max(1.2f, 1.4f * s));
-        line.setColor(0x80F4F1EC);
-        c.drawPath(path, line);
-
-        line.setStrokeWidth(Math.max(2.6f, R * 0.16f));
-        line.setColor(0xDFF4F1EC);
-        c.drawCircle(cx, cy, R * 0.52f, line);
-        line.setStrokeWidth(Math.max(1.6f, R * 0.10f));
-        c.drawCircle(cx, cy, R * 0.34f, line);
-        // a struck cross, the way a coin carries a device rather than a letterform
-        c.drawLine(cx - R * 0.22f, cy, cx + R * 0.22f, cy, line);
-        c.drawLine(cx, cy - R * 0.22f, cx, cy + R * 0.22f, line);
     }
 
     /* ---- layout editor -------------------------------------------------------------------- */
