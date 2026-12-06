@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 - 2026-12-06
+
+Three changes, one of them a removal.
+
+- **The cheat sheet is gone.** Panel, engine, memory reader and the florin chip that opened it are
+  deleted - 1,419 lines across five files - so the pad carries one chip again, the gear. The mod
+  manager's *Scripts (.CT)* tab is untouched: that is the mod format, not the sheet.
+- **The pad editor's Back key was swallowed.** In game, Back was handed to the engine as ESC and
+  the editor stayed open; DONE was the only exit, and it saves. Back now owns the key while the
+  editor is up: it closes and cancels, dropping unsaved drags and restoring the stored layout.
+  Verified in game: dragged FISTS to the bottom edge, pressed Back, pad came back with FISTS at
+  400,330 and the title screen never saw the ESC.
+- **The `‹` arrow stepped forwards.** The direction was guessed from which half of the row the
+  finger landed in, and both arrows sit in the right-hand group, so `‹` and `›` did the same
+  thing. Each glyph is its own hit target now. Verified: `‹` on Language took English to Español,
+  `›` took it back; `‹` on Graphics profile took high to medium.
 ## 0.4.9 - 2026-12-06
 
 Second read-through, this time of the code the first pass did not open: the editor, the mod
