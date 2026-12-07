@@ -1,0 +1,107 @@
+{
+  "build": {
+    "exe": "AssassinsCreedIIGame.exe",
+    "note": "Decrypted (SteamStub-unpacked) image; runtime decrypts .text at load, so these RVAs are live guest VAs from image base 0x400000.",
+    "sha256_unpacked_local": "5d7e4d4e857c26289df9566d5ab2cda3fb7f7a68a7d10573774cd148e459ae98",
+    "sha256_ref_packed": "a4ba454b0e2a9190a42db631574b694cc0dbdcec750106c1b0364b70a6e4d17e",
+    "image_base": "0x400000"
+  },
+  "verified_on": "2026-12-07",
+  "entries": [
+    {
+      "id": "armor",
+      "name": "Unbreakable armor",
+      "source": "fearlessrevolution t=18019 (hex), 1.01 Steam/Uplay",
+      "aob": "23 C2 89 41 60 E8 ?? ?? ?? ?? 5D C2 04 00",
+      "matches": 2,
+      "rva": "0x0C2430A",
+      "rva2": "0x0C2484A",
+      "bytes": "23 C2 89 41 60",
+      "hook_len": 5,
+      "effect": "and eax,edx ; mov [ecx+0x60],eax -> writes 0 to object+0x60 (armor).",
+      "port": "data preset: poke 0 at health_object+0x60 each tick (no code patch needed)."
+    },
+    {
+      "id": "noregen",
+      "name": "Disable health regeneration",
+      "source": "fearlessrevolution t=9655 (Schaper), Uplay",
+      "aob": "03 CF 51 8B CE E8 8C",
+      "matches": 1,
+      "rva": "0x0C259FA",
+      "bytes": "03 CF 51 8B CE",
+      "hook_len": 6,
+      "effect": "sub ecx,edi ; push ecx ; mov ecx,esi -> replaces the regen add with a subtract.",
+      "port": "CT drop-in (needs aobscan) or lift patch at this function."
+    },
+    {
+      "id": "deadly",
+      "name": "Deadly enemies (adds 10 damage to every enemy strike)",
+      "source": "fearlessrevolution t=9655 (Schaper)",
+      "aob": "2B 45 08 8B 75 0C",
+      "matches": 1,
+      "rva": "0x0C2AF6A",
+      "bytes": "2B 45 08 8B 75 0C",
+      "hook_len": 5,
+      "effect": "sub eax,[ebp+8] ; sub eax,0xA ; mov esi,[ebp+0xC] -> damage +10.",
+      "port": "CT drop-in or lift patch."
+    },
+    {
+      "id": "countdown",
+      "name": "Stop countdown timer (adds 30 min, freezes 1-minute timers)",
+      "source": "fearlessrevolution t=18019",
+      "aob": "8B 41 0C 3B C6",
+      "matches": 1,
+      "rva": "0x03A9D4C",
+      "bytes": "8B 41 0C 3B C6",
+      "hook_len": 5,
+      "effect": "adds 0x1B7740 ms to the timer object at [ecx+8] each tick before the compare.",
+      "port": "CT drop-in or lift patch."
+    },
+    {
+      "id": "knives",
+      "name": "Infinite throwing knives",
+      "source": "fearlessrevolution t=18019",
+      "aob": "0F B7 51 0A 8B 41 04 81 E2 FF 3F 00 00 8B C8 8D 14 91 3B C2 56",
+      "matches": 1,
+      "rva": "0x06F6D03",
+      "aob2": "74 0D 8B 10 8B C8 8B 42 64 FF D0 5D C2 04 00 33",
+      "rva_2": "0x06F6DAE",
+      "aob3": "85 C0 74 15 8B 10 8B C8 8B 42 54",
+      "rva_3": "0x06F756E",
+      "effect": "three hooks around the knife-count array; keeps the count from decrementing.",
+      "port": "data preset alternative: find the count array via the same site; code route is CT drop-in."
+    },
+    {
+      "id": "enemies_allies",
+      "name": "Low enemy health / infinite allies health",
+      "source": "fearlessrevolution t=18019",
+      "aob": "8B 51 08 2B 55 0C",
+      "matches": 1,
+      "rva": "0x06B8090",
+      "bytes": "8B 51 08 2B 55 0C",
+      "hook_len": 5,
+      "effect": "reads [ecx+8] - [ebp+0xC] = remaining health; compares to 0 to decide death.",
+      "port": "CT drop-in; also the natural hook for a 'one hit kill' data version."
+    },
+    {
+      "id": "speed",
+      "name": "Super speed",
+      "source": "fearlessrevolution t=18019",
+      "aob": "0F 28 86 A0 00 00 00 0F 29 85 ?? ?? ?? ?? 0F 28 05",
+      "matches": 1,
+      "rva": "0x024F1D3",
+      "effect": "multiplies the movement vector by pSpeedValue (default 1.75).",
+      "port": "CT drop-in; value lives at the allocated symbol, so it is tunable at runtime."
+    },
+    {
+      "id": "jump",
+      "name": "Super jump",
+      "source": "fearlessrevolution t=18019",
+      "aob": "F3 0F 10 25 ?? ?? ?? ?? F3 0F 5A C8 66 0F 2F 0D ?? ?? ?? ?? 72 05",
+      "matches": 1,
+      "rva": "0x092ACBD",
+      "effect": "scales vertical velocity by pJumpValue.",
+      "port": "CT drop-in."
+    }
+  ]
+}
