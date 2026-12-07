@@ -56,7 +56,7 @@
     <string name="set_layout">"Control layout"</string>
     <string name="set_log">"Log at startup"</string>
     <string name="set_log_vals">"off|show"</string>
-    <string name="settings_note">"Language sets both the start screen and in-game texts and subtitles. Speech uses the audio included in your installation (DE/EN/IT). Graphics profile is written into the game's own settings file before each start — the game itself only saves that file when it shuts down cleanly, which a phone does not let it do. Sound and controls are still configured inside the game (Main Menu → Options)."</string>
+    <string name="settings_note">"Language sets both the start screen and in-game texts and subtitles. Speech uses the audio included in your installation (DE/EN/IT). Resolution and graphics quality are written into the game's own settings file before each start — the game itself only saves that file when it shuts down cleanly, which a phone does not let it do. Sound and controls are still configured inside the game (Main Menu → Options)."</string>
     <string name="need_game">"To play you need your own PC version of Assassin\'s Creed II (PC Steam). The app contains no game data: import the game folder once, then the game starts right from here."</string>
     <string name="checking">"Checking …"</string>
     <string name="ready_detail">"PC version (Steam) · %1$.1f GB"</string>
