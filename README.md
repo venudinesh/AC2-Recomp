@@ -78,14 +78,18 @@ or endorsed by Ubisoft or Valve.
 
 ## Status
 
-**v0.6.0** - the cheat sheet rebuilt from nothing and fully offline: GOD MODE and FLORINS hold a
-verified field, MARK SPOT and GO TO SPOT move the player, and a diagnostic behind a held row names
-a field instead of trusting a table from another build. Previous: v0.5.0 (pad art from the game
+**v0.7.0** - upstream v0.1.6 through v0.1.8 merged and the native library rebuilt against it:
+dead-at-RET EFLAGS codegen, the priority-ordered audio lock, the zero-allocation DXT decoder, a
+resolution selector and graphics-quality presets. Measured on device at 54.8 fps on a cold JIT,
+against 32.8 fps before. Everything below still stands: GOD MODE and FLORINS hold a verified
+field, MARK SPOT and GO TO SPOT move the player, the pad carries the game's own textures, driver
+packs install from a zip, and the settings page scrolls in five languages. Previous: v0.6.0 (the
+cheat sheet rebuilt fully offline), v0.5.0 (pad art from the game
 own textures, layout editor, installable Vulkan driver packs, fast run on the left stick,
 scrollable settings in five languages), v0.1.3 (Mod Manager, Nexus Mods Hub, native .CT
 AutoAssembler for mods like [Definitive AC2 Parkour Mod #132](https://www.nexusmods.com/assassinscreedii/mods/132))
 and v0.1.1 (AOT). See [port/RECOMP_STATUS.md](port/RECOMP_STATUS.md) for host and device
-verification status. Latest build: [v0.6.0](https://github.com/venudinesh/AC2-Recomp/releases/tag/v0.6.0).
+verification status. Latest build: [v0.7.0](https://github.com/venudinesh/AC2-Recomp/releases/tag/v0.7.0).
 
 ## Quick Start (Lazy JIT APK — No PC Build Needed)
 
