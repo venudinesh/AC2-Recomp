@@ -22,6 +22,11 @@ subsystem, the driver packs and the pad work all survived the rebase.
   no longer writes its own quality keys, so one code path owns them.
 - mem.c now gates MADV_HUGEPAGE behind more than 6.5 GB of RAM, so 6 GB devices stop having
   level loads killed by the Low Memory Killer.
+- **The engine-side gains above are source, not yet bytes.** `libacrecomp.so` is built
+  separately from `gen/` plus `third_party/pcrecomp` and `third_party/libadrenotools`, none of
+  which live in this checkout. The APK built here carries the previous native library, so the
+  playable binary is unchanged until `tools/build_android_so.sh` (or `build.sh` in Docker) is run
+  on a machine that has them. The Java, resource and launcher changes below are in the APK.
 - The JIT cache key moved to acjit-v4, which invalidates every warm translation from 0.6.0.
   Cheat tables therefore cannot be shadowed by a stale unpatched function on first boot.
 
