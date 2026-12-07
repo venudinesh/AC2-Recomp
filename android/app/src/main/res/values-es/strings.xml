@@ -34,8 +34,6 @@
     <string name="preparing_mods">Preparando mods…</string>
     <string name="driver_remove_confirm">¿Eliminar los %d paquetes de controladores instalados? Se usará el controlador Vulkan del sistema.</string>
     <string name="driver_remove_yes">ELIMINAR</string>
-    <string name="set_gfx">Perfil gr\u00e1fico</string>
-    <string name="set_gfx_vals">dejar el archivo|bajo|medio|alto</string>
     <string name="driver_importing">Instalando controlador\u2026</string>
     <string name="set_driver_install">"Instalar controlador Vulkan (zip)"</string>
     <string name="set_driver_remove">"Borrar controladores instalados"</string>
@@ -43,6 +41,10 @@
     <string name="driver_installed">"Controlador instalado: %1$s"</string>
     <string name="driver_removed">"%1$d controladores borrados"</string>
     <string name="driver_bad_pack">"No hay biblioteca Vulkan en ese paquete"</string>
+    <string name="set_res">"Resolución"</string>
+    <string name="set_res_vals">"Nativa|900p|720p (Equilibrado)|540p (Rendimiento)"</string>
+    <string name="set_gfx">"Calidad gráfica"</string>
+    <string name="set_gfx_vals">"En el juego|Alta|Media|Baja (Rendimiento)"</string>
     <string name="set_fps">"Fotogramas por segundo"</string>
     <string name="set_fps_vals">"30 fps (defecto)|60 fps"</string>
     <string name="set_touch">"Controles táctiles"</string>

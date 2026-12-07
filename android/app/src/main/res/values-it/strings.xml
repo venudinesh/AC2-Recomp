@@ -34,8 +34,6 @@
     <string name="preparing_mods">Preparazione delle mod…</string>
     <string name="driver_remove_confirm">Rimuovere tutti i %d pacchetti di driver installati? Verrà usato il driver Vulkan di sistema.</string>
     <string name="driver_remove_yes">RIMUOVI</string>
-    <string name="set_gfx">Profilo grafico</string>
-    <string name="set_gfx_vals">mantieni il file|basso|medio|alto</string>
     <string name="driver_importing">Installazione del driver\u2026</string>
     <string name="set_driver_install">"Installa driver Vulkan (zip)"</string>
     <string name="set_driver_remove">"Rimuovi i driver installati"</string>
@@ -43,6 +41,10 @@
     <string name="driver_installed">"Driver installato: %1$s"</string>
     <string name="driver_removed">"%1$d driver rimossi"</string>
     <string name="driver_bad_pack">"Nessuna libreria Vulkan in quel pacchetto"</string>
+    <string name="set_res">"Risoluzione"</string>
+    <string name="set_res_vals">"Nativa|900p|720p (Bilanciato)|540p (Prestazioni)"</string>
+    <string name="set_gfx">"Qualità grafica"</string>
+    <string name="set_gfx_vals">"Nel gioco|Alta|Media|Bassa (Prestazioni)"</string>
     <string name="set_fps">"Fotogrammi al secondo"</string>
     <string name="set_fps_vals">"30 fps (predefinito)|60 fps"</string>
     <string name="set_touch">"Comandi touch"</string>

@@ -574,6 +574,7 @@ typedef struct tm_waiter {
     const void *const *keys;      /* sync waits: what the thread waits for; none = any wake */
     int nkeys;
     int granted;                  /* machine lock: ownership was handed to this waiter */
+    int priority;                 /* Win32 thread priority (higher runs first, e.g. DARE audio) */
 } tm_waiter;
 static __thread tm_waiter t_waiter;
 static __thread char t_waiter_init;
@@ -602,6 +603,7 @@ int tm_diag_on(void) {
 void tm_diag_add(int kind, uint64_t ns) { t_diag_ns[kind & 3] += ns; }
 uint64_t tm_diag_take(int kind) { uint64_t v = t_diag_ns[kind & 3]; t_diag_ns[kind & 3] = 0; return v; }
 
+extern int tm_thread_priority(void);
 void tm_machine_lock(void) {
     if (!tm_cpu_bound()) tm_cpu_bind();           /* first guest activity of this host thread */
     if (t_holds) tm_fatal("machine lock re-entered");
@@ -609,9 +611,22 @@ void tm_machine_lock(void) {
     if (!g_mach_held) g_mach_held = 1;
     else {
         tm_waiter *w = waiter_self();
-        w->granted = 0; w->next = NULL;
-        if (g_mach_tail) g_mach_tail->next = w; else g_mach_head = w;
-        g_mach_tail = w;
+        w->granted = 0; w->next = NULL; w->priority = tm_thread_priority();
+        /* Priority-ordered FIFO: high-priority threads (e.g. DARE audio streaming)
+         * jump ahead of normal/low-priority waiters so audio buffers never starve
+         * during heavy frames, while equal-priority threads stay strictly FIFO. */
+        if (!g_mach_head) {
+            g_mach_head = g_mach_tail = w;
+        } else if (w->priority > g_mach_head->priority) {
+            w->next = g_mach_head;
+            g_mach_head = w;
+        } else {
+            tm_waiter *p = g_mach_head;
+            while (p->next && p->next->priority >= w->priority) p = p->next;
+            w->next = p->next;
+            p->next = w;
+            if (!w->next) g_mach_tail = w;
+        }
         uint64_t t0 = g_diag > 0 ? tm_now_ns() : 0;
         while (!w->granted) pthread_cond_wait(&w->cv, &g_mach_mu);
         if (t0) t_diag_ns[0] += tm_now_ns() - t0;

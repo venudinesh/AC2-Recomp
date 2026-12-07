@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.7.0 - 2026-12-06
+
+Upstream intake. Three releases from zwaetschge landed on top of our tree; the cheat
+subsystem, the driver packs and the pad work all survived the rebase.
+
+- **Inherited from upstream v0.1.8-lazy**: dead-at-RET EFLAGS elimination and acjit-v4
+  codegen. ARM64 output across all 25,465 swept functions drops 49.95 MB to 35.55 MB
+  (-28.8%), JIT compilation drops 40.6 s to 29.8 s, warm steady-state goes 32.8 to 54.1 fps.
+- **Inherited from upstream v0.1.7-lazy**: priority-ordered guest machine lock and a wider
+  AAudio ring buffer, which ends the DirectSound crackle and cutscene delay on Adreno 6xx and
+  Mali; a zero-allocation sub-rect DXT1/3/5 decoder for Mali GPUs; native NEON lowering for
+  MINPS/MAXPS/CMPPS and pack-unpack, XMM SSA liveness and inline x87.
+- **Inherited from upstream v0.1.6-lazy**: Launcher resolution selector (Native/900p/720p/540p)
+  and Lazy JIT fast calls.
+- **Kept from our tree**: installable Vulkan driver packs (AC_VK_DRIVER_DIR, AC_VK_DRIVER_LIB),
+  fast run on left stick, scrollable Settings with both arrows as real targets, pad editor Back
+  cancels, offline cheat sheet, .CT mod pipeline.
+- **Reconciled**: both trees grew a graphics setting called gfx. Upstream's quality preset
+  (In-game/High/Medium/Low, seven ini keys plus the first-boot widescreen fix) wins; Ac2Settings
+  no longer writes its own quality keys, so one code path owns them.
+- mem.c now gates MADV_HUGEPAGE behind more than 6.5 GB of RAM, so 6 GB devices stop having
+  level loads killed by the Low Memory Killer.
+- The JIT cache key moved to acjit-v4, which invalidates every warm translation from 0.6.0.
+  Cheat tables therefore cannot be shadowed by a stale unpatched function on first boot.
+
+## 0.6.0 - 2026-12-06
+
+The cheat sheet comes back, rebuilt offline end to end. No remote tables, no downloaded
+addresses: every offset in this build was read out of the running process on the device.
+
+- **GOD MODE** holds health at the pool maximum by writing +0x5C, never above it, so the bar
+  does not overflow. The damage field +0x58 was confirmed with an on-device probe first.
+- **FLORINS** finds the player money container by walking the player object graph three links
+  out and caching the result, re-finding only when the cached address stops validating. Bound
+  at 15 to 999999 on device 8d220adb and held.
+- **MARK SPOT / GO TO SPOT** saves and restores a world position, verified at 16.70 -77.80 0.87.
+- **Field probe** dumps the live object layout, so a new offset is established from the device
+  rather than guessed.
+- All memory work runs on one daemon thread; the UI only sets flags and reads a volatile
+  snapshot. Guest addresses are reached through /proc/self/mem with the arena found by scanning
+  /proc/self/maps for a mapping whose +0x400000 holds a valid PE.
+
 ## 0.5.0 - 2026-12-06
 
 Three changes, one of them a removal.
@@ -180,61 +222,34 @@ A read-through of the whole app: twelve fixes, each re-checked on the POCO F6.
   thread so the pad keeps drawing.
 - `docs/CHEATS.md` rewritten with the verified shape tables and the device loop.
 
-## 0.1.5-lazy — 2026-12-04
-- **Redesigned AC2 On-Screen Touch Gamepad Layout (`TouchPad.java`)**:
-  - Replaced the generic Xbox circle overlay with an AC2-native puppeteering touch layout:
-    - **Left side**: `PAUSE` (`START`), `MAP` (`BACK`), `CAM` (`RS` / Parkour Mode), `CONFIRM` (`A`), vector crosshair target-lock (`LT`), and double-ring left analog stick.
-    - **Right side**: quick-weapon bar (`MEDS` / `BLADE` / `SWORD` / `FISTS` mapped to D-pad), utility row (`INV` = `RB`, `MOVIE` = `LS`, `CENTER` = `LB`), and lower-right puppeteering cluster (`PROFILE` High-Profile toggle = `RT`, `HEAD` = `Y`, `PUNCH` = `X`, `GENTLE` = `B`, `FEET` = `A`), plus free-screen camera drag.
+## 0.1.8-lazy — 2026-12-05
+- **Lazy JIT Dead-at-RET EFLAGS Elimination & `acjit-v4` Codegen Optimization (`jit/src/lower.rs`, `jit/src/cache.rs`)**:
+  - Verified across the entire `AssassinsCreedIIGame.exe` + `binkw32.dll` binary that zero `CALL` sites read arithmetic EFLAGS after `RET` (Win32/MSVC x86-32 ABI); marked arithmetic EFLAGS dead at `RET` while keeping external tail jumps conservatively flag-preserving.
+  - Eliminates prologue/epilogue EFLAGS pack/unpack instructions and dead flag (`PF`/`popcnt`, `AF`, `OF`, `CF`, `SF`, `ZF`) calculations across ~99% of guest functions and unlocks full dead-flag removal after fused `LastCmp` (`CMP`/`SUB`/`TEST`/`UCOMI*`/`FCOMI*` + `Jcc`/`SETcc`/`CMOVcc`/`FCMOV*`) comparisons.
+  - Reduces total ARM64 code size across all 25,465 swept functions from `49.95 MB` (`v0.1.6-lazy`) / `40.41 MB` (`v0.1.7-lazy`) down to **`35.55 MB`** (`-28.8%` vs `v0.1.6-lazy`, `-12.0%` vs `v0.1.7-lazy`, 0 errors) and speeds up on-device JIT compilation by **26.5%** (`40.57 s` → `29.82 s`), boosting warm host steady-state FPS by **+65%** (`32.8 fps` / `26.5 ms` → `54.1 fps` / `16.7 ms` even under CPU lavapipe).
+  - Enabled `has_sse3`/`has_ssse3`/`has_sse42` on the x86-64 debug host ISA so Cranelift lowers native SIMD shuffles without `LibCall(X86Pshufb)`.
 
-## 0.1.4-lazy — 2026-12-04
-- **SELinux-Safe Auto-Turnip Detection for Adreno 6xx/7xx (`android/native/vk_driver.cpp`, fixes #2)**:
-  - On Android 13/14+ OEM ROMs (such as Realme UI / ColorOS on Realme GT Neo 3T Snapdragon 870 / Adreno 650, OnePlus, Xiaomi, Samsung), SELinux blocks reading `/sys/class/kgsl/kgsl-3d0/gpu_model`, causing `Auto (Turnip)` to fall back silently to the broken stock Qualcomm Vulkan driver (flat gray environment, black face/mouth depth patches, blurry CPU DXT fallback textures).
-  - Added a universal SELinux-safe system `libvulkan.so` `vkGetPhysicalDeviceProperties` probe (`vendorID == 0x5143` Qualcomm + `"Adreno ... 6xx/7xx"`) whenever kgsl sysfs is unreadable, while keeping Adreno 8xx and non-Qualcomm GPUs on the System driver.
-  - Also logs the detected GPU model & chosen Vulkan driver directly into `ac2recomp.log` (`Copy Log`) for instant diagnostics.
+## 0.1.7-lazy — 2026-12-05
+- **DirectSound Audio Stutter & Cutscene Delay Fix (`runtime/src/core.c`, `runtime/src/thread.c`, `runtime/src/ac_dsound.c`, `gfx/d3d9/d3d9_glue.cpp`, fixes #4)**:
+  - Made the cooperative guest machine lock (`tm_machine_lock`) **priority-ordered** using Win32 `SetThreadPriority()`, so DARE audio streaming threads immediately preempt lower-priority worker threads instead of starving during heavy 3D frames.
+  - Released the guest machine lock across Vulkan swapchain `Present()` and ensured a cooperative yield every frame even when below the FPS target.
+  - Raised the AAudio ringbuffer floor to ≥ 32 ms (`max(burst * 6, 1536)` frames) and DirectSound's write-cursor safety margin from 10 ms to 20 ms to eliminate crackling/repeated audio chunks on Adreno 6xx and Mali devices.
+- **Launcher Graphics Quality Presets & First-Boot Widescreen Fix (`Launcher.java`, `MainActivity.java`, `jni_main.c`, `android_wsi.cpp`, addresses #3, #4, #5)**:
+  - Added **Graphics quality** (`In-game | High | Medium | Low (Performance)`) in Launcher Settings (EN/DE/FR/IT/ES), syncing `EnvironmentQuality`, `TextureQuality`, `ShadowQuality`, `ReflectionQuality`, `CharacterQuality`, `PostFX`, and `MultiSampleType` in `Assassin2.ini` while keeping `In-game` edits intact.
+  - Creates `Assassin2.ini` at the exact device aspect ratio on first launch and removes legacy 5:4 `1280×1024` fallback modes from `android_wsi.cpp` so widescreen phones never stretch `1280×1024`.
+- **Fast Zero-Allocation CPU DXT1/DXT3/DXT5 Fallback for Mali GPUs (`gfx/d3d9/dxt_decode.h`, `d3d9_locks.inc`, `d3d9_bridge.cpp`, addresses #5)**:
+  - Replaced the allocating full-surface scalar DXT decoder with a zero-allocation sub-rect decoder (`decodeDXTRectInto`) writing pre-packed `uint32_t` RGBA8 pixels directly into the native D3D9 surface with exact multiply-shift reciprocals (no division in hot loops) and branchless unrolled 4×4 interior blocks.
+  - Rate-limited `"CPU DXT fallback texture"` log output to eliminate hundreds of synchronous `fflush()` disk stalls during streaming on Mali-G57.
+- **Lazy JIT ARM64 NEON, XMM/Flags SSA & Inline x87 Optimization (`jit/src/`, `acjit-v3` cache, addresses #3, #4, #5)**:
+  - Lowered `MINPS`, `MAXPS`, `MINPD`, `MAXPD`, `RCPPS`, `RSQRTPS`, `CMPPS`, `CMPSS`, `PUNPCKLQDQ`/`UNPCKLPD`, and `PUNPCKHQDQ`/`UNPCKHPD` natively to Cranelift/NEON instead of falling back to C `SseOp` helpers in Havok physics and Scimitar skinning.
+  - Added per-function XMM SSA register liveness tracking, dead entry-flag elimination, and inline x87 FPU lowering (`ac_jit_fp_recenter`) to cut guest CPU overhead across Adreno 6xx/7xx and Mali devices.
 
-## 0.1.3-lazy — 2026-12-04
-- **Vortex-Style Android Mod Manager & Nexus Mods Hub (ported from Skyrim SE64 Android)**:
-  - Added full in-app **Mod Manager** (`Ac2ModManagerDialog`, `Ac2ModCatalog`) accessible directly from the Launcher (`MODS` button with active mod badge, localized EN/DE/FR/IT/ES): supports `.CT`, `.zip`, `.forge`, `.asi`, and folder imports, priority load order (`▲`/`▼`), Profiles, Deploy/Purge, Conflict & VFS inspector, and per-script/option toggles (`Scripts .CT` tab).
-  - Added built-in **★ Nexus Mods Hub & Direct Downloader** (`Ac2NexusModsClient`, `Ac2NexusModsDialog`, `nxm://assassinscreedii/...` deep-link handler): curated AC2 essentials led by **#132 Definitive AC2 Parkour Mod**, Trending/Updated/New feeds, direct Mod-ID/URL lookup, optional API Key for 1-tap Premium CDN downloads, and an integrated Nexus Browser WebView that catches Free/Slow/Manual downloads automatically.
-- **Native On-Device Cheat Engine `.CT` AutoAssembler Engine & Virtual Mod VFS Overlay (`jit/src/ce_table.rs`, `runtime/src/k32_file.c`, `runtime/src/core.c`, `runtime/src/thread.c`)**:
-  - Clean-room XML `.CT` parser + 2-pass x86-32 AutoAssembler powered by `iced-x86::Encoder` that assembles `[ENABLE]` scripts directly into a 4 MiB guest code-cave arena and patches guest PE hooks before `ac_jit_init` (with separate mod-salted ARM64/x86-64 JIT disk cache keys so vanilla and modded profiles never collide).
-  - Added `SSE_HADDPS`/`HADDPD`/`HSUBPS`/`HSUBPD` lowering in `jit/src/mmx.rs` + `lower_fp.rs`.
-  - Clean-room virtual `"EaglePatchAC2.asi"` `PadProxyPC::Update` bridge + live 16-button XInput sync (`buttonA..buttonRS`) so **Definitive AC2 Parkour Mod (`Definitive_AC2_v10.CT`, Nexus #132)** works out of the box with both physical controllers and on-screen touch controls — zero PC Cheat Engine or external DLLs required.
-  - Non-destructive VFS file overlay (`<userDir>/mods/deployed/`) checked ahead of base game files for `.forge` / `Videos/` / `SoundData/` / `Resources/` overrides.
-  - **Verified live on both Host x86-64 Lazy JIT and iPlay 60 Mini Turbo ARM64 (Snapdragon 6 Gen 1 / Adreno 710, Turnip Vulkan 1.4.335)**: **42 / 42** AutoAssembler scripts (**294** hooks, 392 KB code caves, 179/179 Cranelift-compiled cave functions, 16/16 live XInput button symbols) assembled and ran cleanly with **0** errors.
-
-## 0.1.2-lazy — 2026-12-04
-- **Bundled Mesa Turnip v26.0.0-R8 GMEM + `libadrenotools` for Qualcomm Adreno 6xx/7xx (`android/native/vk_driver.cpp`)**:
-  - Live hardware testing on **iPlay 60 Mini Turbo (Snapdragon 6 Gen 1 / Adreno 710, driver `512.615.84`)** uncovered severe GMEM binning / tile-duplication & UI static-noise artifacts in Qualcomm's proprietary Vulkan 1.1 driver under DXVK 1.9 (reproduced identically in both AOT and Lazy JIT builds).
-  - Bundled BSD-2-Clause `libadrenotools` + open-source MIT **Mesa Turnip v26.0.0-R8 GMEM** (`libvulkan_turnip.so`, Vulkan 1.4.335, with Adreno 710/720 descriptors) into the clean-room Lazy JIT APK (`7.9 MB`, **0** lifted game symbols, 16 KiB ELF alignment).
-  - `AC_VK_DRIVER=auto` (default) detects `Adreno6*`/`Adreno7*` via `/sys/class/kgsl/kgsl-3d0/gpu_model`, probes `vkEnumeratePhysicalDevices` (`count > 0`) for guaranteed safe fallback to the system Vulkan driver on any unsupported GPU, and switches `AC_VSYNC=0` (MAILBOX) on Turnip while leaving Adreno 8xx (Odin 3) and non-Qualcomm GPUs on the System driver with `AC_VSYNC=1`.
-  - Added **Vulkan Driver** (`Auto (Turnip) | Turnip | System`) selector to Launcher Settings in EN/DE/FR/IT/ES; bumped `versionCode = 3`, `versionName = "0.1.2"`.
-  - **Verified live on hardware (iPlay 60 Mini Turbo, Snapdragon 6 Gen 1 / Adreno 710, Android 14)**: Auto-selects `Turnip Adreno (TM) 710 (Driver 25.99.99, Vulkan 1.4.335)`, completely eliminating all UI/bloom/3D tile-duplication artifacts; full end-to-end Lazy JIT cold + warm cache boot (25,617+ cached ARM64 functions) through SteamStub 3.1, Bink cinematics (27–29 fps with audio), Animus 2.0 Title Screen, Main Menu, Story Mode, and real-time 3D Abstergo gameplay.
-
-## 0.1.1-lazy — 2026-12-03
-- **Clean-Room On-Device x86-32 → ARM64 Cranelift Lazy JIT Edition (`jit/`)**:
-  - Builds a **4.0 MB** clean-room ARM64 Android APK (`out/AssassinsCreed2-Android-0.1.1-lazy.apk`, **0** lifted game symbols, 16 KiB ELF `LOAD` alignment `0x4000`, `apksigner verify` PASS) requiring **zero** game files at build time (`./build.sh --lazy` and GitHub Actions workflow `.github/workflows/build-lazy-apk.yml`).
-  - Rust `iced-x86` + Cranelift ARM64/x86-64 JIT backend with native 128-bit NEON SIMD, full x87 FPU + MMX, dead-flag elimination, return-address-matching trampoline for jump tables/tail calls/C++ EH (`eh_table.inc`, 250 wrappers), and on-device JIT of `binkw32.dll`.
-  - Integrates transparently with the SteamStub 3.1 in-memory `.text` unpacker (excluding `.bind` from code bounds so `code_lo..code_hi` stays tightly within `.text` `0x00401000..0x01CA5000`).
-  - Strict W^X arena (`mmap RX -> RW -> RX` + ARMv8 icache flush) with persistent ASLR-safe relocatable disk cache (`acjit-v1`).
-  - Updated localized Launcher UI (EN/DE/FR/IT/ES) with `Lazy JIT` subtitle badge, live on-device compile/cache progress (`Lazy JIT: X compiled · Y cached`), **Clear JIT Cache** with size readout, and **Copy Log (100 Lines)**.
-  - Verified end-to-end on unmodified Steam `AssassinsCreedIIGame.exe` + `binkw32.dll`: Boot #1 cold JIT compiled **25,436** functions (46.9 MB cache) through SteamStub 3.1 unpack, CRT, Orbit R2 + ServerBox, DirectSound, DXVK D3D9, `UBI_LOGO.bik`, `Warning_Disclaimer.bik`, and Animus 2.0 Title Screen; Boot #2 warm cache loaded all **25,436** functions cleanly at **55.9–57.3 fps** during Bink playback with audio (`mix peak 0.166`).
-  - AArch64 cross-codegen sweep compiled all **25,465 / 25,465** reached functions (`25,300` EXE + `165` `binkw32.dll`) to **35.7 MB** native ARM64 machine code in **22.09 s** (**0** errors); Rust unit tests **2/2 PASS**.
-
-## 0.1.1 — 2026-12-03
-- **Flash UI / Textbox & Thumbnail Fix (`pcrecomp` patch `0028`)**:
-  - `fcom`/`fcomp`/`fucom`/`fucomp`/`fcompp`/`fucompp`/`ftst` now write only the x87 FPU status word (`_fpu_cmp`) without clobbering CPU `EFLAGS` (`_flag_state`/`_flag_k`). Previously, MSVC schedules placing `fucomp` between an integer `cmp` and `jcc` caused Flash's `_width` vs `_height` dispatcher (`sub_017F6460`) to misroute `_width` assignments into the `_height` branch—stretching dynamic textboxes (`SUBJEKT 16/17`, HUD prompts, save dates) vertically and squishing savegame thumbnails (`64×192` → full 16:9).
-  - Also routes Capstone's `fcomip`/`fucomip` mnemonics to `simd_comi_eflags`.
-- **Extra Function Catalog (`91` functions)**:
-  - Added the 2 remaining relocation-referenced `.text` functions (`0x01034500`, `0x00C14210`), fixing the post-birth `ICALL to unresolved guest VA 01034500` crash.
-
-## 0.1.0 — 2026-12-03
-- Initial build-it-yourself Android (arm64) static recompilation port of **Assassin's Creed II (PC, Steam)**:
-  - **SteamStub 3.1 support**: transparent AES-256-CBC `.text` decryption at lift time (`tools/unpack_steamstub.py`) and runtime (`runtime/src/steamstub.c`, `loader.c`) so the user's unmodified `AssassinsCreedIIGame.exe` runs directly.
-  - **Static lift (`pcrecomp lift32`)**: 294,302 main-EXE functions + 89 extra jump-table functions + 250 C++ EH try-block wrappers + lifted `binkw32.dll` (684 functions / 72 exports), 0 lift failures.
-  - **Offline Ubisoft Orbit R2 + ServerBox (`runtime/src/ac2_orbit.c`)**: all 22 `MgOrbitdll*` exports, local savegames (`Saves/<prod>/<id>.sav`), and virtual ServerBox named pipe resolving active `MissionStepScene`, `MissionStepCoordinator`, and `MissionStepWhiteRoomActivator` subscribers (`CompletedOutput` / `FailureOutput`) to avoid Animus white-screen stalls.
-  - **Lifter & D3D9 fixes**:
-    - Patch `0027` (`or`/`xor` + ordering `jcc` lifting) fixing signed 64-bit `_alldiv`/`_allrem` and Main Menu Flash UV corruption.
-    - Synchronous D3D9 occlusion queries enabled by default (`AC_SYNC_QUERY=0` to opt out) eliminating movement flicker in 3D scenes.
-    - `GetModuleFileName` / `GetModuleHandle` reporting `AssassinsCreedIIGame.exe` and Wwise `CoCreateInstance` / APC file I/O support.
-  - **Android app (`ch.plum.ac2recomp`)**: Vulkan 1.1+ via DXVK 1.9.2b native, AAudio output, Xbox/gamepad & touch controls, in-app game data importer.
+## 0.1.6-lazy — 2026-12-05
+- **Render Resolution Selector in Launcher Settings (`Launcher.java`, `MainActivity.java`, `jni_main.c`, `android_wsi.cpp`)**:
+  - Added **Resolution** (`Native | 900p | 720p (Balanced) | 540p (Performance)`) in Launcher Settings (localized EN/DE/FR/IT/ES), preserving each device's exact aspect ratio (e.g. `1280×720` / `960×540` on 16:9 handhelds like AYN Thor Max, `1600×720` on 20:9 phones) with zero stretching or black bars.
+  - Presents directly via `ANativeWindow_setBuffersGeometry` (Android Hardware Composer upscaling with zero extra GPU blit), updates DXVK `getCurrentDisplayMode`/`getDesktopCoordinates`, keeps touch/mouse coordinates aligned, and syncs `DisplayWidth`/`DisplayHeight` in existing `Assassin2.ini` profiles.
+- **Lazy JIT CPU Performance Pass (`jit/src/`, `acjit-v2` cache)**:
+  - Added inline probe-0 fast-path dispatch for direct and indirect `CALL` instructions via `HelperId::MainTableSlots` (eliminating `ac_jit_call` / `OnceLock` / `run_loop` overhead on ~98% of guest calls), helping stabilize 30 fps on handhelds and mid/flagship SoCs.
+  - Added native Cranelift / ARM64 NEON lowering for hot SSE vector ops (`SHUFPS`, `SHUFPD`, `PSHUFD`, `UNPCKLPS`/`PUNPCKLDQ`, `UNPCKHPS`/`PUNPCKHDQ`, `CVTPS2PD`, `CVTPD2PS`, `CVTDQ2PS`) and batched W^X slab loading for much faster warm-cache startup.
+- **Low-RAM Memory Fixes (`runtime/src/mem.c`, `android/native/jni_main.c`)**:
+  - `VirtualFree(..., MEM_DECOMMIT)` now returns decommitted host pages immediately via `madvise(MADV_DONTNEED)` and disables THP + enables adaptive DXVK low-RAM limits on ≤ 6 GB devices.

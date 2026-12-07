@@ -43,10 +43,12 @@
     <string name="driver_installed">"Driver installed: %1$s"</string>
     <string name="driver_removed">"Removed %1$d driver(s)"</string>
     <string name="driver_bad_pack">"No Vulkan library found in that pack"</string>
+    <string name="set_res">"Resolution"</string>
+    <string name="set_res_vals">"Native|900p|720p (Balanced)|540p (Performance)"</string>
+    <string name="set_gfx">"Graphics quality"</string>
+    <string name="set_gfx_vals">"In-game|High|Medium|Low (Performance)"</string>
     <string name="set_fps">"Frame rate"</string>
     <string name="set_fps_vals">"30 fps (default)|60 fps"</string>
-    <string name="set_gfx">"Graphics profile"</string>
-    <string name="set_gfx_vals">"keep the game's file|low|medium|high"</string>
     <string name="set_touch">"Touch controls"</string>
     <string name="set_touch_vals">"automatic (without controller)|always|off"</string>
     <string name="set_sprint">"Fast run on stick"</string>

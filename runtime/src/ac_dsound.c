@@ -241,7 +241,9 @@ static int open_output(void) {
     AAudioStreamBuilder_delete(bld);
     if (!ok) return 0;
     int32_t burst = AAudioStream_getFramesPerBurst(st);
-    if (burst > 0) AAudioStream_setBufferSizeInFrames(st, burst * 4);
+    int32_t want = burst > 0 ? burst * 6 : 1536;
+    if (want < 1536) want = 1536; /* >= 32 ms at 48 kHz to prevent underruns on heavy frames */
+    AAudioStream_setBufferSizeInFrames(st, want);
     if (AAudioStream_requestStart(st) != AAUDIO_OK) { AAudioStream_close(st); return 0; }
     g_aa = st;
     TM_INFO("DirectSound: AAudio output %d Hz stereo float (burst %d)", AAudioStream_getSampleRate(st), burst);
@@ -451,7 +453,8 @@ static void b_GetCurrentPosition(void) {
     if (b->primary || !b->data) { if (ARG(1)) wr32(ARG(1), 0); if (ARG(2)) wr32(ARG(2), 0); RET(DS_OK, 3); }
     pthread_mutex_lock(&g_ds.mu);
     uint32_t play = (uint32_t)b->pos * b->block, bytes = b->data->bytes;
-    uint32_t ahead = (b->frequency / 100u) * b->block;                     /* write cursor ~10 ms ahead */
+    uint32_t ahead = (b->frequency / 50u) * b->block;                     /* write cursor ~20 ms ahead */
+    if (ahead >= bytes / 2u) ahead = (bytes / 4u) - ((bytes / 4u) % b->block);
     pthread_mutex_unlock(&g_ds.mu);
     if (play >= bytes) play = 0;
     if (ARG(1)) wr32(ARG(1), play);
@@ -484,7 +487,13 @@ static void b_Lock(void) {
     uint32_t off = ARG(1), len = ARG(2), p1 = ARG(3), n1 = ARG(4), p2 = ARG(5), n2 = ARG(6), flags = ARG(7);
     if (b->primary || !b->data || !p1 || !n1) RET(DSERR_INVALIDPARAM, 8);
     uint32_t bytes = b->data->bytes;
-    if (flags & DSBLOCK_FROMWRITECURSOR) { pthread_mutex_lock(&g_ds.mu); off = ((uint32_t)b->pos * b->block + (b->frequency / 100u) * b->block) % bytes; pthread_mutex_unlock(&g_ds.mu); }
+    if (flags & DSBLOCK_FROMWRITECURSOR) {
+        pthread_mutex_lock(&g_ds.mu);
+        uint32_t ahead = (b->frequency / 50u) * b->block;
+        if (ahead >= bytes / 2u) ahead = (bytes / 4u) - ((bytes / 4u) % b->block);
+        off = ((uint32_t)b->pos * b->block + ahead) % bytes;
+        pthread_mutex_unlock(&g_ds.mu);
+    }
     if (flags & DSBLOCK_ENTIREBUFFER) { off = 0; len = bytes; }
     if (off >= bytes || len > bytes || !len) RET(DSERR_INVALIDPARAM, 8);
     uint32_t first = len < bytes - off ? len : bytes - off, second = len - first;

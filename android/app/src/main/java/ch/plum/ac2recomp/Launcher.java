@@ -201,21 +201,24 @@ final class Launcher {
 
     // ------------------------------------------------------------------ settings store
 
-    static final String[] SETTING_KEYS = { "lang", "driver", "fps", "gfx", "touch", "sprint", "log" };
-    static final int[] SETTING_LABELS = { R.string.set_lang, R.string.set_driver, R.string.set_fps,
-            R.string.set_gfx, R.string.set_touch, R.string.set_sprint, R.string.set_log };
+    // settings: key, labelRes, values (stored), labelsRes (0 = native language names)
+    static final String[] SETTING_KEYS = { "lang", "driver", "res", "gfx", "fps", "touch", "sprint", "log" };
+    static final int[] SETTING_LABELS = { R.string.set_lang, R.string.set_driver, R.string.set_res,
+            R.string.set_gfx, R.string.set_fps, R.string.set_touch, R.string.set_sprint,
+            R.string.set_log };
     static final String[] SETTING_VALS = {
             "English|German|French|Italian|Spanish",
             "auto|turnip|system",
+            "native|900|720|540",
+            "ingame|high|medium|low",
             "30|60",
-            "keep|low|medium|high",
             "auto|on|off",
             "on|off",
             "0|1",
     };
-    static final int[] SETTING_VAL_LABELS = { 0, R.string.set_driver_vals, R.string.set_fps_vals,
-            R.string.set_gfx_vals, R.string.set_touch_vals, R.string.set_sprint_vals,
-            R.string.set_log_vals };
+    static final int[] SETTING_VAL_LABELS = { 0, R.string.set_driver_vals, R.string.set_res_vals,
+            R.string.set_gfx_vals, R.string.set_fps_vals, R.string.set_touch_vals,
+            R.string.set_sprint_vals, R.string.set_log_vals };
     static final String[] LANG_NAMES = { "English", "Deutsch", "Fran\u00e7ais", "Italiano", "Espa\u00f1ol" };
 
     static String get(SharedPreferences p, String key) {

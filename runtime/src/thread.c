@@ -44,6 +44,7 @@ static tm_thread *g_threads[MAX_THREADS];
 tm_thread *tm_thread_self(void) { return T_SELF_OK ? t_self : NULL; }
 uint32_t tm_thread_teb(void) { return T_SELF_OK && t_self ? t_self->teb : 0; }
 uint32_t tm_thread_id(void) { return T_SELF_OK && t_self ? t_self->tid : 0; }
+int tm_thread_priority(void) { return T_SELF_OK && t_self ? t_self->priority : 0; }
 uint32_t tm_peb(void) { return g_peb; }
 uint32_t tm_get_last_error(void) { return T_SELF_OK && t_self ? rd32(t_self->teb + 0x34) : 0; }
 void tm_set_last_error(uint32_t e) { if (T_SELF_OK && t_self) wr32(t_self->teb + 0x34, e); }

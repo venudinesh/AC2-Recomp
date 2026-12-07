@@ -735,12 +735,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 nativeSetEnv("AC_VK_DRIVER", known ? mode : "auto");
             }
         }
+        if (!envs.contains(";AC_RESOLUTION=")) nativeSetEnv("AC_RESOLUTION", Launcher.get(prefs, "res"));
+        if (!envs.contains(";AC_GRAPHICS=")) nativeSetEnv("AC_GRAPHICS", Launcher.get(prefs, "gfx"));
         File user = userDir();
         File temp = new File(getCacheDir(), "temp");
         user.mkdirs(); temp.mkdirs();
-        // The game writes Assassin2.ini only when it shuts down itself; on a phone the process is
-        // killed instead, so a profile chosen here is stamped in before the image reads the file.
-        Ac2Settings.apply(Launcher.get(prefs, "gfx"), user);
+        // Assassin2.ini is stamped by the native side from AC_RESOLUTION/AC_GRAPHICS before the
+        // image starts; the game itself writes it only on a clean shutdown, which a phone never has.
         status.setText("Starting AssassinsCreedIIGame.exe ...");
         // Report the controllers as connected from the start (handhelds have one built in):
         // the engine only looks for newly connected XInput pads now and then, so a

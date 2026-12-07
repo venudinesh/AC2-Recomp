@@ -132,7 +132,7 @@ static void after_present() {
     if (last_cpu_ns > 0) adpf_report(last_cpu_ns, limit);
 #endif
     static int vsync = -1; if (vsync < 0) { const char* e = getenv("AC_VSYNC"); vsync = e && *e == '1'; }
-    if (limit <= 0 || (vsync && limit >= 60)) return;  /* vsync paces 60 fps itself; 30 fps adds the limiter */
+    if (limit <= 0 || (vsync && limit >= 60)) { tm_machine_yield(); return; }  /* vsync paces 60 fps itself; 30 fps adds the limiter */
     using clk = std::chrono::steady_clock;
     static clk::time_point next = clk::now();
     auto period = std::chrono::nanoseconds(1000000000ll / limit);
@@ -140,6 +140,7 @@ static void after_present() {
     next += period;
     if (next < now - period) next = now;          /* far behind: do not try to catch up */
     if (next > now) { TM_BLOCKING_BEGIN(); std::this_thread::sleep_until(next); TM_BLOCKING_END(); }
+    else tm_machine_yield();
 }
 extern "C" uint32_t tm_gfx_present_count(void) { return g_presents.load(); }
 extern "C" void tm_gfx_set_max_fps(int fps) { g_max_fps = fps; }
@@ -247,7 +248,17 @@ static __attribute__((noinline, cold)) void call_bridge_slow(uint32_t kind, uint
     if (g_dump == 2) dump_before(kind, method, args);
     uint32_t count = 0, result = 0;
     try {
-        result = dispatchGuestD3D9(kMethodBase + kind * 4096u + method * 16u, args, &count);
+        if (present) {
+            /* Release the guest machine lock during Vulkan swapchain Present so queued
+             * guest threads (especially DARE audio streaming) can run without stalling. */
+            uint32_t saved_args[6];
+            memcpy(saved_args, args, sizeof saved_args);
+            TM_BLOCKING_BEGIN();
+            result = dispatchGuestD3D9(kMethodBase + kind * 4096u + method * 16u, saved_args, &count);
+            TM_BLOCKING_END();
+        } else {
+            result = dispatchGuestD3D9(kMethodBase + kind * 4096u + method * 16u, args, &count);
+        }
     } catch (const std::exception& e) {
         tm_fatal("D3D9 %s method %u (this=%08X, caller %08X): %s", kKindNames[kind], method, args[0], g_cur_func, e.what());
     } catch (...) {
